@@ -220,22 +220,38 @@ export default function Page() {
       const line = (values: (string | number)[]) =>
         values.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(";");
       const toMDH = (value: number) => value / 1_000_000;
-      const body: (string | number)[][] = analysis.rows.map((row) => [
-        row.programme, row.projet, row.rubrique, row.numEngagement, row.designation, row.prestataire, row.entite, row.anneeDemarrage,
-        toMDH(row.engagementCPInitial), toMDH(row.engagementCEInitial), toMDH(row.engagementInitialTotal),
-        toMDH(row.engagementCPFuturSansReports), row.tauxEngagementFutur ?? "",
-        toMDH(row.engagementCEFuturInfo),
-        ...years.flatMap((year) => {
+      const body: (string | number)[][] = analysis.rows.map((row) => {
+        const values: (string | number)[] = [
+          row.programme, row.projet, row.rubrique, row.numEngagement, row.designation, row.prestataire, row.entite, row.anneeDemarrage,
+          toMDH(row.engagementCPInitial), toMDH(row.engagementCEInitial), toMDH(row.engagementInitialTotal),
+          toMDH(row.engagementCPFuturSansReports), row.tauxEngagementFutur ?? "",
+          toMDH(row.engagementCEFuturInfo),
+        ];
+        for (const year of years) {
           const annual = row.detailsAnnuels.find((item) => item.year === year);
-          return annual
-            ? [toMDH(annual.engReports), toMDH(annual.engNouveaux), toMDH(annual.engReports + annual.engNouveaux), toMDH(annual.engCE)]
-            : ["", "", "", ""];
-        }),
-        ...years.map((year) => toMDH(row.detailsAnnuels.find((item) => item.year === year)?.ordTotal ?? 0)),
-        toMDH(row.ordonnancementsCumules),
-        row.tauxOrdonnancement ?? "", toMDH(row.ecartEngagementFutur),
-        toMDH(row.ecartOrdonnancement), toMDH(row.reportsCPAnneeDemarrage),
-      ]);
+          if (annual) {
+            values.push(
+              toMDH(annual.engReports),
+              toMDH(annual.engNouveaux),
+              toMDH(annual.engReports + annual.engNouveaux),
+              toMDH(annual.engCE)
+            );
+          } else {
+            values.push("", "", "", "");
+          }
+        }
+        for (const year of years) {
+          values.push(toMDH(row.detailsAnnuels.find((item) => item.year === year)?.ordTotal ?? 0));
+        }
+        values.push(
+          toMDH(row.ordonnancementsCumules),
+          row.tauxOrdonnancement ?? "",
+          toMDH(row.ecartEngagementFutur),
+          toMDH(row.ecartOrdonnancement),
+          toMDH(row.reportsCPAnneeDemarrage)
+        );
+        return values;
+      });
       const total = analysis.rows.reduce((acc, row) => ({
         cpInitial: acc.cpInitial + row.engagementCPInitial,
         ceInitial: acc.ceInitial + row.engagementCEInitial,
