@@ -394,12 +394,14 @@ function CreditBreakdown({ rows }: { rows: EngagementRow[] }) {
     acc.ordTotal += row.ordonTotal ?? 0;
     acc.payTotal += row.payTotal ?? 0;
     acc.credOuverts += row.credOuverts ?? 0;
+    acc.credEngages += row.credEngages ?? 0;
     return acc;
   }, {
     cpReports: 0, cpConsolides: 0, cpNouveaux: 0, cp: 0, cpTotal: 0,
     ceConsolides: 0, ceNouveaux: 0, ceTotal: 0,
     engReports: 0, engNouveaux: 0, ordReports: 0, ordNouveaux: 0,
-    payReports: 0, payNouveaux: 0, engTotal: 0, ordTotal: 0, payTotal: 0, credOuverts: 0,
+    payReports: 0, payNouveaux: 0, engTotal: 0, ordTotal: 0, payTotal: 0,
+    credOuverts: 0, credEngages: 0,
   }), [rows]);
 
   const cpLines: CreditLine[] = [
