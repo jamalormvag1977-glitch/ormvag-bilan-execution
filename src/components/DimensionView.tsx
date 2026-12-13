@@ -1014,7 +1014,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                 <table className="w-full min-w-[1680px] border-collapse text-[9.5px] leading-tight">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr className="border-b border-slate-200 text-[8.5px] uppercase tracking-wide">
-                      <th className="sticky left-0 z-10 bg-slate-100 px-2.5 py-2 text-left">N° engagement / marché</th>
+                      <th className="sticky left-0 z-10 bg-slate-100 px-2.5 py-2 text-left">N° marché / engagement</th>
                       <th className="px-2 py-2 text-left">Année démarrage</th>
                       <th className="px-2 py-2 text-left">Exercices</th>
                       <th className="px-2 py-2 text-left">Programme / projet</th>
