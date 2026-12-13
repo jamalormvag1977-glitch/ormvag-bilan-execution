@@ -183,7 +183,10 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
   const map = new Map<string, PrestationMarketDetail & { yearSet: Set<string> }>();
   for (const row of rows) {
     const engagement = String(row.numEngagement ?? "").trim();
-    const normalizedNumber = engagement.toLocaleUpperCase("fr").replace(/\s+/g, " ");
+    const normalizedNumber = engagement
+      .toLocaleUpperCase("fr")
+      .replace(/\s+/g, " ")
+      .replace(/(^|[\/-])0+(\d)/g, "$1$2");
     const normalizedTitle = String(row.objet ?? "")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
