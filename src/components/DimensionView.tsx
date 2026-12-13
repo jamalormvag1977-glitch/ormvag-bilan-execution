@@ -245,6 +245,7 @@ const EMPTY_PRESTATION_SUMMARY_FILTERS: PrestationSummaryFilters = {
   numeroPrestation: "",
   exercice: "",
   rubrique: "",
+  prestation: "",
   prestataire: "",
   nature: "",
   programme: "",
