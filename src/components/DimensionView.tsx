@@ -299,8 +299,8 @@ function getMarketChronology(
   market: Pick<PrestationMarketDetail, "engagement" | "anneeDemarrage">
 ): { year: number; sequence: number } {
   const number = String(market.engagement ?? "").trim();
-  const embeddedYear = number.match(/(?:19|20|21)\\d{2}/);
-  const fallbackYear = String(market.anneeDemarrage ?? "").match(/(?:19|20|21)\\d{2}/);
+  const embeddedYear = number.match(/(?:19|20|21)\d{2}/);
+  const fallbackYear = String(market.anneeDemarrage ?? "").match(/(?:19|20|21)\d{2}/);
   const year = embeddedYear
     ? Number(embeddedYear[0])
     : fallbackYear
@@ -311,12 +311,12 @@ function getMarketChronology(
   if (embeddedYear && embeddedYear.index !== undefined) {
     const beforeYear = number.slice(0, embeddedYear.index);
     const afterYear = number.slice(embeddedYear.index + embeddedYear[0].length);
-    const beforeNumbers = beforeYear.match(/\\d+/g);
-    const afterNumbers = afterYear.match(/\\d+/g);
+    const beforeNumbers = beforeYear.match(/\d+/g);
+    const afterNumbers = afterYear.match(/\d+/g);
     const sequenceText = beforeNumbers?.[beforeNumbers.length - 1] ?? afterNumbers?.[0];
     if (sequenceText) sequence = Number(sequenceText);
   } else {
-    const firstNumber = number.match(/\\d+/);
+    const firstNumber = number.match(/\d+/);
     if (firstNumber) sequence = Number(firstNumber[0]);
   }
 
