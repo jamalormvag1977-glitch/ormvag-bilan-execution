@@ -122,8 +122,8 @@ function YearMetricsCell({ stat }: { stat?: DimYearStat }) {
 function PrestationYearMetricLabels() {
   return (
     <div className="min-w-[78px] space-y-1 text-[8.5px] leading-tight">
-      {["CP", "CE", "CP + CE", "ENG CP", "ENG CE", "ENG CP + CE", "ORD CP"].map((label, index) => (
-        <div key={label} className={index === 2 || index === 5 ? "border-y border-slate-100 py-1 font-semibold text-slate-600" : "font-medium text-slate-500"}>
+      {["CP", "CE", "CE ouverts", "CP + CE", "ENG CP", "ENG CE", "ENG CP + CE", "ORD CP"].map((label, index) => (
+        <div key={label} className={index === 3 || index === 6 ? "border-y border-slate-100 py-1 font-semibold text-slate-600" : "font-medium text-slate-500"}>
           {label}
         </div>
       ))}
@@ -139,6 +139,7 @@ function PrestationYearMetricsCell({ stat }: { stat?: DimYearStat }) {
     <div className="min-w-[150px] space-y-1 text-[8.5px] leading-tight">
       <div className="flex justify-end whitespace-nowrap text-slate-700"><strong className="tnum text-[9px]">{fmtMDH(stat.cp)}</strong></div>
       <div className="flex justify-end whitespace-nowrap text-slate-700"><strong className="tnum text-[9px]">{fmtMDH(stat.ce)}</strong></div>
+      <div className="flex justify-end whitespace-nowrap text-slate-700"><strong className="tnum text-[9px]">{fmtMDH(stat.ceOpen)}</strong></div>
       <div className="flex justify-end border-y border-slate-100 py-1 whitespace-nowrap text-slate-900"><strong className="tnum text-[9px]">{fmtMDH(totalCredits)}</strong></div>
       <div className="flex justify-end whitespace-nowrap text-slate-700">
         <span className="tnum">{fmtMDH(stat.eng)}</span>
@@ -172,6 +173,7 @@ interface PrestationMarketDetail {
   exercices: string[];
   cp: number;
   ce: number;
+  ceOpen: number;
   engCP: number;
   engCE: number;
   ordCP: number;
@@ -214,6 +216,7 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
         yearSet: new Set<string>(),
         cp: 0,
         ce: 0,
+        ceOpen: 0,
         engCP: 0,
         engCE: 0,
         ordCP: 0,
@@ -229,6 +232,7 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
     market.anneeDemarrage ||= row.anneeDemarrage || "";
     market.cp += row.cpTotal ?? 0;
     market.ce += row.ceTotal ?? 0;
+    market.ceOpen += row.credOuverts ?? 0;
     market.engCP += row.engTotal ?? 0;
     market.engCE += row.credEngages ?? 0;
     market.ordCP += row.ordonTotal ?? 0;
@@ -769,11 +773,12 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
 
             {/* Indicateurs cumulés du groupe */}
             {prestationMode ? (
-              <div className="grid grid-cols-2 gap-2 px-3.5 py-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 px-3.5 py-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                 {[
                   { l: "Marchés distincts", v: fmtInt(selectedMarkets.length) },
                   { l: "CP cumulés (MDH)", v: fmtMDH(selected.cp) },
                   { l: "CE cumulés (MDH)", v: fmtMDH(selected.ce) },
+                  { l: "CE ouverts N+1+ (MDH)", v: fmtMDH(selected.ceOpen) },
                   { l: "Total CP + CE (MDH)", v: fmtMDH(selected.cp + selected.ce) },
                   { l: "ENG CP (MDH)", v: fmtMDH(selected.eng) },
                   { l: "ENG CE (MDH)", v: fmtMDH(selected.ceEngaged) },
@@ -860,6 +865,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                       <th className="px-2 py-2 text-left">Nature</th>
                       <th className="px-2 py-2 text-right">CP</th>
                       <th className="px-2 py-2 text-right">CE</th>
+                      <th className="px-2 py-2 text-right">CE ouverts</th>
                       <th className="px-2 py-2 text-right">CP + CE</th>
                       <th className="px-2 py-2 text-right">ENG CP</th>
                       <th className="px-2 py-2 text-right">ENG CE</th>
@@ -887,18 +893,19 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                         <td className="px-2 py-2 text-slate-600">{market.nature || "—"}</td>
                         <td className="tnum px-2 py-2 text-right">{fmtMDH(market.cp)}</td>
                         <td className="tnum px-2 py-2 text-right">{fmtMDH(market.ce)}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtMDH(market.ceOpen)}</td>
                         <td className="tnum px-2 py-2 text-right font-semibold text-slate-800">{fmtMDH(market.cp + market.ce)}</td>
                         <td className="tnum px-2 py-2 text-right">{fmtMDH(market.engCP)}</td>
                         <td className="tnum px-2 py-2 text-right">{fmtMDH(market.engCE)}</td>
                         <td className="tnum px-2 py-2 text-right font-semibold text-emerald-800">{fmtMDH(market.engCP + market.engCE)}</td>
                         <td className="tnum px-2 py-2 text-right">{fmtMDH(market.ordCP)}</td>
                         <td className="tnum px-2 py-2 text-right">{fmtPct(safeDiv(market.engCP, market.cp))}</td>
-                        <td className="tnum px-2 py-2 text-right">{fmtPct(safeDiv(market.engCE, market.ce))}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtPct(safeDiv(market.engCE, market.ceOpen))}</td>
                         <td className="tnum px-2 py-2 text-right">{fmtPct(safeDiv(market.ordCP, market.cp))}</td>
                       </tr>
                     ))}
                     {selectedMarkets.length === 0 && (
-                      <tr><td colSpan={16} className="px-3 py-8 text-center text-slate-400">Aucun marché ou numéro d'engagement renseigné pour cette prestation.</td></tr>
+                      <tr><td colSpan={17} className="px-3 py-8 text-center text-slate-400">Aucun marché ou numéro d'engagement renseigné pour cette prestation.</td></tr>
                     )}
                   </tbody>
                   <tfoot className="bg-emerald-50/90 font-bold text-slate-900">
@@ -909,6 +916,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                       <td className="px-2 py-2.5" colSpan={3}>Tous les marchés de la prestation</td>
                       <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.cp, 0))}</td>
                       <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.ce, 0))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.ceOpen, 0))}</td>
                       <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.cp + m.ce, 0))}</td>
                       <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.engCP, 0))}</td>
                       <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.engCE, 0))}</td>
@@ -922,7 +930,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                 </table>
               </div>
               <div className="border-t border-slate-100 px-3.5 py-2 text-[10px] leading-relaxed text-slate-500">
-                Les montants CP, CE, engagements et ordonnancements sont cumulés sur les feuilles annuelles 2020–2025. Les engagements CE sont présentés séparément ; aucun ordonnancement CE n'est calculé.
+                Les montants CP, CE, crédits ouverts CE, engagements et ordonnancements sont cumulés sur les feuilles annuelles 2020–2025. Le taux ENG CE est calculé sur les crédits ouverts CE N+1 et suivants. Les CE sont suivis en crédits et engagements uniquement ; aucun ordonnancement CE n'est calculé.
               </div>
             </section>
           )}
