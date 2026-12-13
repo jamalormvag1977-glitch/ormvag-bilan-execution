@@ -971,7 +971,8 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                       return (
                         <tr
                           key={`${group.key}-${market.key}-${indicator.id}`}
-                          className={`border-b border-slate-100 ${marketIndex > 0 && firstMarketRow ? "border-t-2 border-t-slate-200" : ""} ${groupIndex % 2 ? "bg-slate-50/30" : "bg-white"} hover:bg-emerald-50/40`}
+                          onClick={() => setSelectedKey(group.key)}
+                          className={`cursor-pointer border-b border-slate-100 ${marketIndex > 0 && firstMarketRow ? "border-t-2 border-t-slate-200" : ""} ${groupIndex % 2 ? "bg-slate-50/30" : "bg-white"} hover:bg-emerald-50/40`}
                         >
                           {firstGroupRow && (
                             <td
