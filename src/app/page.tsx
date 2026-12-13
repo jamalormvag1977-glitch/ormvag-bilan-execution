@@ -400,18 +400,24 @@ export default function Page() {
     if (dimDef) {
       /* Export du tableau pluriannuel consolidé : une ligne par groupe, une série d'indicateurs par exercice. */
       if (!dimGroups.length) return;
-      const yearHeaders = years.flatMap((year) => [
-        `${year} - CP (MDH)`,
-        `${year} - ENG CP (MDH)`,
-        `${year} - Taux ENG CP (%)`,
-        `${year} - ORD CP (MDH)`,
-        `${year} - Taux ORD CP (%)`,
-        `${year} - PAY CP (MDH)`,
-        `${year} - Taux PAY CP (%)`,
-        `${year} - CE (MDH)`,
-        `${year} - ENG CE N+1+ (MDH)`,
-        `${year} - Taux ENG CE N+1+ (%)`,
-      ]);
+      const isPrestationDimension = dimDef.id === "designation";
+      const yearHeaders = years.flatMap((year) => {
+        const base = [
+          `${year} - CP (MDH)`,
+          `${year} - ENG CP (MDH)`,
+          `${year} - Taux ENG CP (%)`,
+          `${year} - ORD CP (MDH)`,
+          `${year} - Taux ORD CP (%)`,
+          `${year} - PAY CP (MDH)`,
+          `${year} - Taux PAY CP (%)`,
+          `${year} - CE (MDH)`,
+          `${year} - ENG CE N+1+ (MDH)`,
+          `${year} - Taux ENG CE N+1+ (%)`,
+        ];
+        return isPrestationDimension
+          ? [...base, `${year} - Total CP + CE (MDH)`, `${year} - Total ENG CP + CE (MDH)`, `${year} - Taux ENG CP + CE (%)`]
+          : base;
+      });
       const headers = [dimDef.label, ...yearHeaders, "Part CP (%)"];
       const line = (a: (string | number)[]) =>
         a.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";");
@@ -439,6 +445,13 @@ export default function Page() {
             toMDH(ceEngaged),
             safeDiv(ceEngaged, ceOpen) ?? ""
           );
+          if (isPrestationDimension) {
+            row.push(
+              toMDH(cp + ce),
+              toMDH(eng + ceEngaged),
+              safeDiv(eng + ceEngaged, cp + ce) ?? ""
+            );
+          }
         }
         row.push(group.part);
         return row;
@@ -471,6 +484,13 @@ export default function Page() {
           toMDH(total.ceEngaged),
           safeDiv(total.ceEngaged, total.ceOpen) ?? ""
         );
+        if (isPrestationDimension) {
+          totalRow.push(
+            toMDH(total.cp + total.ce),
+            toMDH(total.eng + total.ceEngaged),
+            safeDiv(total.eng + total.ceEngaged, total.cp + total.ce) ?? ""
+          );
+        }
       }
       totalRow.push(dimGroups.reduce((sum, group) => sum + group.part, 0));
       const csv = "\uFEFF" + [line(headers), ...body.map(line), line(totalRow)].join("\r\n");
@@ -598,7 +618,9 @@ export default function Page() {
                   {fmtInt(dimGroups.length)} {dimDef.plural} · {fmtInt(flatRows.length)}{" "}
                   {dimDef.id === "numEngagement"
                     ? "lignes d'exécution cumulées sur l'ensemble de la période"
-                    : "engagements cumulés sur l'ensemble de la période"}
+                    : dimDef.id === "designation"
+                      ? "intitulés de prestation regroupant tous les marchés et engagements de la période"
+                      : "engagements cumulés sur l'ensemble de la période"}
                 </span>
               ) : activeTab === "prestation-initial" ? (
                 <span className="tnum">Rapprochement par programme, projet, rubrique, numéro d’engagement et année de démarrage · montants en MDH · taux sans décimales.</span>
