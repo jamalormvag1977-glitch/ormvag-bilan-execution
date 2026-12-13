@@ -7,6 +7,7 @@ export interface FiltersState {
   nature: string;
   projet: string;
   rubrique: string;
+  prestation: string;
 }
 
 interface FiltersBarProps {
@@ -17,6 +18,7 @@ interface FiltersBarProps {
   natures: string[];
   projets: string[];
   rubriques: string[];
+  prestations: string[];
   resultCount: number;
   totalCount: number;
 }
@@ -32,6 +34,7 @@ export default function FiltersBar({
   natures,
   projets,
   rubriques,
+  prestations,
   resultCount,
   totalCount,
 }: FiltersBarProps) {
@@ -42,7 +45,8 @@ export default function FiltersBar({
     filters.entite !== "" ||
     filters.nature !== "" ||
     filters.projet !== "" ||
-    filters.rubrique !== "";
+    filters.rubrique !== "" ||
+    filters.prestation !== "";
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
@@ -68,7 +72,12 @@ export default function FiltersBar({
         />
       </div>
 
-      <select value={filters.programme} onChange={(e) => set({ programme: e.target.value })} className={selectCls} title="Programme">
+      <select
+        value={filters.programme}
+        onChange={(e) => set({ programme: e.target.value, projet: "", rubrique: "", prestation: "" })}
+        className={selectCls}
+        title="Programme"
+      >
         <option value="">Programme : tous</option>
         {programmes.map((p) => (
           <option key={p} value={p}>
@@ -77,7 +86,12 @@ export default function FiltersBar({
         ))}
       </select>
 
-      <select value={filters.projet} onChange={(e) => set({ projet: e.target.value })} className={`${selectCls} max-w-[190px]`} title="Projet">
+      <select
+        value={filters.projet}
+        onChange={(e) => set({ projet: e.target.value, rubrique: "", prestation: "" })}
+        className={`${selectCls} max-w-[190px]`}
+        title="Projet"
+      >
         <option value="">Projet : tous</option>
         {projets.map((p) => (
           <option key={p} value={p}>
@@ -86,14 +100,24 @@ export default function FiltersBar({
         ))}
       </select>
 
-      <select value={filters.rubrique} onChange={(e) => set({ rubrique: e.target.value })} className={selectCls} title="Rubrique">
+      <select
+        value={filters.rubrique}
+        onChange={(e) => set({ rubrique: e.target.value, prestation: "" })}
+        className={selectCls}
+        title="Rubrique"
+      >
         <option value="">Rubrique : toutes</option>
         {rubriques.map((r) => (
           <option key={r} value={r}>{r}</option>
         ))}
       </select>
 
-      <select value={filters.entite} onChange={(e) => set({ entite: e.target.value })} className={selectCls} title="Entité">
+      <select
+        value={filters.entite}
+        onChange={(e) => set({ entite: e.target.value, programme: "", projet: "", rubrique: "", prestation: "" })}
+        className={selectCls}
+        title="Entité"
+      >
         <option value="">Entité : toutes</option>
         {entites.map((p) => (
           <option key={p} value={p}>
@@ -102,7 +126,12 @@ export default function FiltersBar({
         ))}
       </select>
 
-      <select value={filters.nature} onChange={(e) => set({ nature: e.target.value })} className={selectCls} title="Nature">
+      <select
+        value={filters.nature}
+        onChange={(e) => set({ nature: e.target.value, programme: "", projet: "", rubrique: "", prestation: "" })}
+        className={selectCls}
+        title="Nature"
+      >
         <option value="">Nature : toutes</option>
         {natures.map((p) => (
           <option key={p} value={p}>
@@ -111,9 +140,21 @@ export default function FiltersBar({
         ))}
       </select>
 
+      <select
+        value={filters.prestation}
+        onChange={(e) => set({ prestation: e.target.value })}
+        className={`${selectCls} max-w-[280px]`}
+        title="Prestation"
+      >
+        <option value="">Prestation : toutes</option>
+        {prestations.map((p) => (
+          <option key={p} value={p}>{p}</option>
+        ))}
+      </select>
+
       {hasFilter && (
         <button
-          onClick={() => onChange({ search: "", programme: "", entite: "", nature: "", projet: "", rubrique: "" })}
+          onClick={() => onChange({ search: "", programme: "", entite: "", nature: "", projet: "", rubrique: "", prestation: "" })}
           className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-emerald-700 transition hover:bg-emerald-50"
         >
           Réinitialiser
