@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -166,6 +166,7 @@ interface PrestationMarketDetail {
   engagement: string;
   programme: string;
   projet: string;
+  rubriqueCode: string;
   rubrique: string;
   prestataire: string;
   nature: string;
@@ -177,6 +178,35 @@ interface PrestationMarketDetail {
   engCP: number;
   engCE: number;
   ordCP: number;
+}
+
+type PrestationDetailFilters = {
+  search: string;
+  exercice: string;
+  rubrique: string;
+  prestataire: string;
+  nature: string;
+  programme: string;
+  projet: string;
+};
+
+const EMPTY_PRESTATION_FILTERS: PrestationDetailFilters = {
+  search: "",
+  exercice: "",
+  rubrique: "",
+  prestataire: "",
+  nature: "",
+  programme: "",
+  projet: "",
+};
+
+function getRubriqueFilterKey(market: Pick<PrestationMarketDetail, "rubriqueCode" | "rubrique">): string {
+  return `${market.rubriqueCode}::${market.rubrique}`;
+}
+
+function getRubriqueLabel(market: Pick<PrestationMarketDetail, "rubriqueCode" | "rubrique">): string {
+  if (market.rubriqueCode && market.rubrique) return `${market.rubriqueCode} — ${market.rubrique}`;
+  return market.rubriqueCode || market.rubrique || "Non renseignée";
 }
 
 function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
@@ -208,6 +238,7 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
           : engagement,
         programme: "",
         projet: "",
+        rubriqueCode: "",
         rubrique: "",
         prestataire: "",
         nature: "",
@@ -226,7 +257,8 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
     if (row.exercice) market.yearSet.add(row.exercice);
     market.programme ||= row.programme || "";
     market.projet ||= row.projets || "";
-    market.rubrique ||= row.intituleRubrique || row.rubrique || "";
+    market.rubriqueCode ||= row.rubrique || "";
+    market.rubrique ||= row.intituleRubrique || "";
     market.prestataire ||= row.prestataire || "";
     market.nature ||= row.nature || "";
     market.anneeDemarrage ||= row.anneeDemarrage || "";
@@ -305,6 +337,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
   const [sortMode, setSortMode] = useState<SortMode>(dimensionId === "designation" ? "total" : "cp");
   const [search, setSearch] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [detailFilters, setDetailFilters] = useState<PrestationDetailFilters>(EMPTY_PRESTATION_FILTERS);
 
   const metricLabel = METRICS.find((m) => m.id === metric)?.label ?? "";
   const range = years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : (years[0] ?? "");
@@ -388,6 +421,67 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
     () => (prestationMode && selected ? aggregatePrestationMarkets(selected.rows) : []),
     [prestationMode, selected]
   );
+
+  useEffect(() => {
+    setDetailFilters(EMPTY_PRESTATION_FILTERS);
+  }, [selected?.key]);
+
+  const detailFilterOptions = useMemo(() => {
+    const unique = (values: string[]) =>
+      [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base", numeric: true }));
+    const rubriques = new Map<string, string>();
+    for (const market of selectedMarkets) {
+      rubriques.set(getRubriqueFilterKey(market), getRubriqueLabel(market));
+    }
+    return {
+      exercices: unique(selectedMarkets.flatMap((market) => market.exercices)),
+      rubriques: [...rubriques.entries()].sort((a, b) => a[1].localeCompare(b[1], "fr", { sensitivity: "base" })),
+      prestataires: unique(selectedMarkets.map((market) => market.prestataire)),
+      natures: unique(selectedMarkets.map((market) => market.nature)),
+      programmes: unique(selectedMarkets.map((market) => market.programme)),
+      projets: unique(selectedMarkets.map((market) => market.projet)),
+    };
+  }, [selectedMarkets]);
+
+  const filteredMarkets = useMemo(() => {
+    const query = detailFilters.search.trim().toLocaleLowerCase("fr");
+    return selectedMarkets.filter((market) => {
+      if (query) {
+        const haystack = [
+          market.engagement, market.rubriqueCode, market.rubrique,
+          market.prestataire, market.nature, market.programme, market.projet,
+        ].join(" ").toLocaleLowerCase("fr");
+        if (!haystack.includes(query)) return false;
+      }
+      if (detailFilters.exercice && !market.exercices.includes(detailFilters.exercice)) return false;
+      if (detailFilters.rubrique && getRubriqueFilterKey(market) !== detailFilters.rubrique) return false;
+      if (detailFilters.prestataire && market.prestataire !== detailFilters.prestataire) return false;
+      if (detailFilters.nature && market.nature !== detailFilters.nature) return false;
+      if (detailFilters.programme && market.programme !== detailFilters.programme) return false;
+      if (detailFilters.projet && market.projet !== detailFilters.projet) return false;
+      return true;
+    });
+  }, [selectedMarkets, detailFilters]);
+
+  const filteredMarketTotals = useMemo(
+    () => filteredMarkets.reduce(
+      (total, market) => ({
+        cp: total.cp + market.cp,
+        ce: total.ce + market.ce,
+        ceOpen: total.ceOpen + market.ceOpen,
+        engCP: total.engCP + market.engCP,
+        engCE: total.engCE + market.engCE,
+        ordCP: total.ordCP + market.ordCP,
+      }),
+      { cp: 0, ce: 0, ceOpen: 0, engCP: 0, engCE: 0, ordCP: 0 }
+    ),
+    [filteredMarkets]
+  );
+
+  const hasDetailFilters = Object.values(detailFilters).some(Boolean);
+  const filteredMarketYears = [...new Set(filteredMarkets.flatMap((market) => market.exercices))]
+    .sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
 
   if (!dim) return null;
 
@@ -846,21 +940,85 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                     Tous les marchés et engagements — {selected.label}
                   </h3>
                   <p className="mt-0.5 text-[10px] text-slate-500">
-                    Une ligne par numéro d'engagement, cumul des exercices 2020–2025 · montants en MDH.
+                    Une ligne par N° de marché / engagement · cumul des exercices 2020–2025 · montants en MDH.
                   </p>
                 </div>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                  {fmtInt(selectedMarkets.length)} marchés / engagements
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    {fmtInt(filteredMarkets.length)} / {fmtInt(selectedMarkets.length)} marchés affichés
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDetailFilters(EMPTY_PRESTATION_FILTERS)}
+                    disabled={!hasDetailFilters}
+                    className="h-7 rounded-lg border border-slate-300 px-2.5 text-[10.5px] font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Réinitialiser
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 border-b border-slate-100 bg-slate-50/60 p-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Recherche marché</span>
+                  <input
+                    value={detailFilters.search}
+                    onChange={(e) => setDetailFilters((prev) => ({ ...prev, search: e.target.value }))}
+                    placeholder="N° marché, prestataire…"
+                    className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+                  />
+                </label>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Exercice</span>
+                  <select value={detailFilters.exercice} onChange={(e) => setDetailFilters((prev) => ({ ...prev, exercice: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                    <option value="">Tous les exercices</option>
+                    {detailFilterOptions.exercices.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Rubrique</span>
+                  <select value={detailFilters.rubrique} onChange={(e) => setDetailFilters((prev) => ({ ...prev, rubrique: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                    <option value="">Toutes les rubriques</option>
+                    {detailFilterOptions.rubriques.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Prestataire</span>
+                  <select value={detailFilters.prestataire} onChange={(e) => setDetailFilters((prev) => ({ ...prev, prestataire: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                    <option value="">Tous les prestataires</option>
+                    {detailFilterOptions.prestataires.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Nature</span>
+                  <select value={detailFilters.nature} onChange={(e) => setDetailFilters((prev) => ({ ...prev, nature: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                    <option value="">Toutes les natures</option>
+                    {detailFilterOptions.natures.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Programme</span>
+                  <select value={detailFilters.programme} onChange={(e) => setDetailFilters((prev) => ({ ...prev, programme: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                    <option value="">Tous les programmes</option>
+                    {detailFilterOptions.programmes.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Projet</span>
+                  <select value={detailFilters.projet} onChange={(e) => setDetailFilters((prev) => ({ ...prev, projet: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                    <option value="">Tous les projets</option>
+                    {detailFilterOptions.projets.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1580px] border-collapse text-[9.5px] leading-tight">
+                <table className="w-full min-w-[1680px] border-collapse text-[9.5px] leading-tight">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr className="border-b border-slate-200 text-[8.5px] uppercase tracking-wide">
                       <th className="sticky left-0 z-10 bg-slate-100 px-2.5 py-2 text-left">N° engagement / marché</th>
                       <th className="px-2 py-2 text-left">Année démarrage</th>
                       <th className="px-2 py-2 text-left">Exercices</th>
                       <th className="px-2 py-2 text-left">Programme / projet</th>
+                      <th className="px-2 py-2 text-left">Rubrique</th>
                       <th className="px-2 py-2 text-left">Prestataire</th>
                       <th className="px-2 py-2 text-left">Nature</th>
                       <th className="px-2 py-2 text-right">CP</th>
@@ -877,7 +1035,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                     </tr>
                   </thead>
                   <tbody>
-                    {selectedMarkets.map((market, index) => (
+                    {filteredMarkets.map((market, index) => (
                       <tr key={market.key} className={index % 2 ? "bg-slate-50/50" : "bg-white"}>
                         <td className="sticky left-0 z-10 border-r border-slate-100 bg-inherit px-2.5 py-2 font-semibold text-slate-700">
                           {market.engagement}
@@ -885,11 +1043,16 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                         <td className="px-2 py-2 text-slate-600">{market.anneeDemarrage || "—"}</td>
                         <td className="px-2 py-2 text-slate-600">{market.exercices.join(", ") || "—"}</td>
                         <td className="px-2 py-2 text-slate-600">
-                          <span className="block max-w-[220px] truncate" title={`Programme ${market.programme} · ${market.projet} · ${market.rubrique}`}>
+                          <span className="block max-w-[180px] truncate" title={`Programme ${market.programme} · ${market.projet}`}>
                             {market.programme} · {market.projet}
                           </span>
-                          <span className="block max-w-[220px] truncate text-[8px] text-slate-400" title={market.rubrique}>
-                            {market.rubrique}
+                        </td>
+                        <td className="px-2 py-2 text-slate-600">
+                          <span className="block max-w-[190px] truncate font-semibold text-slate-700" title={market.rubriqueCode}>
+                            {market.rubriqueCode || "—"}
+                          </span>
+                          <span className="block max-w-[190px] text-[8px] text-slate-400" title={market.rubrique}>
+                            {market.rubrique || "Intitulé non renseigné"}
                           </span>
                         </td>
                         <td className="px-2 py-2 text-slate-600"><span className="block max-w-[180px] truncate" title={market.prestataire}>{market.prestataire || "—"}</span></td>
@@ -907,33 +1070,33 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                         <td className="tnum px-2 py-2 text-right">{fmtPct(safeDiv(market.ordCP, market.cp))}</td>
                       </tr>
                     ))}
-                    {selectedMarkets.length === 0 && (
-                      <tr><td colSpan={17} className="px-3 py-8 text-center text-slate-400">Aucun marché ou numéro d'engagement renseigné pour cette prestation.</td></tr>
+                    {filteredMarkets.length === 0 && (
+                      <tr><td colSpan={18} className="px-3 py-8 text-center text-slate-400">Aucun marché ne correspond aux filtres sélectionnés.</td></tr>
                     )}
                   </tbody>
                   <tfoot className="bg-emerald-50/90 font-bold text-slate-900">
                     <tr className="border-t-2 border-emerald-200">
-                      <td className="sticky left-0 z-10 bg-emerald-50 px-2.5 py-2.5">TOTAL — {selected.label}</td>
+                      <td className="sticky left-0 z-10 bg-emerald-50 px-2.5 py-2.5">{hasDetailFilters ? "TOTAL FILTRÉ" : `TOTAL — ${selected.label}`}</td>
                       <td className="px-2 py-2.5">—</td>
-                      <td className="px-2 py-2.5">{years.join(", ")}</td>
-                      <td className="px-2 py-2.5" colSpan={3}>Tous les marchés de la prestation</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.cp, 0))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.ce, 0))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.ceOpen, 0))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.cp + m.ce, 0))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.engCP, 0))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.engCE, 0))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.engCP + m.engCE, 0))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.ordCP, 0))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(safeDiv(selected.eng, selected.cp))}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(selected.tauxCeEngaged)}</td>
-                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(safeDiv(selected.ord, selected.cp))}</td>
+                      <td className="px-2 py-2.5">{filteredMarketYears.join(", ") || "—"}</td>
+                      <td className="px-2 py-2.5" colSpan={4}>Total des marchés affichés ({fmtInt(filteredMarkets.length)})</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(filteredMarketTotals.cp)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(filteredMarketTotals.ce)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(filteredMarketTotals.ceOpen)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(filteredMarketTotals.cp + filteredMarketTotals.ce)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(filteredMarketTotals.engCP)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(filteredMarketTotals.engCE)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(filteredMarketTotals.engCP + filteredMarketTotals.engCE)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(filteredMarketTotals.ordCP)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(safeDiv(filteredMarketTotals.engCP, filteredMarketTotals.cp))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(safeDiv(filteredMarketTotals.engCE, filteredMarketTotals.ceOpen))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(safeDiv(filteredMarketTotals.ordCP, filteredMarketTotals.cp))}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
               <div className="border-t border-slate-100 px-3.5 py-2 text-[10px] leading-relaxed text-slate-500">
-                Les montants CP, CE, crédits ouverts CE, engagements et ordonnancements sont cumulés sur les feuilles annuelles 2020–2025. Le taux ENG CE est calculé sur les crédits ouverts CE N+1 et suivants. Les CE sont suivis en crédits et engagements uniquement ; aucun ordonnancement CE n'est calculé.
+                Les montants CP, CE, crédits ouverts CE, engagements et ordonnancements sont cumulés sur les feuilles annuelles 2020–2025. Le tableau affiche le N° de marché / engagement, le code et l'intitulé de la rubrique. Les filtres recalculent les totaux et les taux sur les seuls marchés affichés. Le taux ENG CE est calculé sur les crédits ouverts CE N+1 et suivants ; aucun ordonnancement CE n'est calculé.
               </div>
             </section>
           )}
