@@ -958,7 +958,8 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                   const groupRowSpan = markets.length * PRESTATION_INDICATORS.length;
 
                   return markets.flatMap((market, marketIndex) => {
-                    const annualStats = new Map(market.perYear.map((stat) => [stat.year, stat]));
+                    const annualStats = new Map<string, PrestationMarketYearDetail>();
+                    market.perYear.forEach((stat) => annualStats.set(stat.year, stat));
                     return PRESTATION_INDICATORS.map((indicator, indicatorIndex) => {
                       const firstGroupRow = marketIndex === 0 && indicatorIndex === 0;
                       const firstMarketRow = indicatorIndex === 0;
