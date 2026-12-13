@@ -11,8 +11,21 @@ export interface DimensionDef {
   tabLabel: string;
   /** Clé de regroupement */
   keyFn: (r: EngagementRow) => string;
+  /** Libellé d'affichage original lorsqu'une clé normalisée est utilisée */
+  labelFn?: (r: EngagementRow) => string;
   /** Libellé secondaire éventuel (intitulé de rubrique) */
   subFn?: (r: EngagementRow) => string;
+}
+
+/** Regroupe les variantes typographiques sans fusionner des intitulés différents. */
+function normalizeDesignation(value: string): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase("fr")
+    .replace(/[’‘`]/g, "'")
+    .replace(/\\s+/g, " ")
+    .trim();
 }
 
 export const DIMENSIONS: DimensionDef[] = [
@@ -37,6 +50,14 @@ export const DIMENSIONS: DimensionDef[] = [
     tabLabel: "Par rubrique",
     keyFn: (r) => r.rubrique,
     subFn: (r) => r.intituleRubrique,
+  },
+  {
+    id: "designation",
+    label: "Intitulé de prestation",
+    plural: "intitulés de prestation",
+    tabLabel: "Par intitulé de prestation",
+    keyFn: (r) => normalizeDesignation(r.objet),
+    labelFn: (r) => r.objet,
   },
   {
     id: "numEngagement",
