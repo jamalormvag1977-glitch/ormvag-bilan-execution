@@ -610,9 +610,10 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
   const analysisGroups = useMemo(() => {
     if (!prestationMode || !dim) return groups;
     const query = search.trim().toLocaleLowerCase("fr");
-    const hasFilters = Boolean(query) || Object.values(prestationFilters).some(Boolean);
-    if (!hasFilters) return groups;
 
+    // IMPORTANT : reconstruire les groupes avec la clé métier même lorsqu'aucun
+    // filtre n'est actif. Sinon l'écran initial réutilise les anciens groupes
+    // (un groupe par intitulé brut) et les corrections ne sont visibles qu'après filtrage.
     const filteredRows = groups.flatMap((group) => group.rows).filter((row) => {
       if (query) {
         const haystack = [
