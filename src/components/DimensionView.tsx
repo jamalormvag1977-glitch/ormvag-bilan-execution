@@ -635,6 +635,13 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
         </span>
       );
     }
+    if (dimensionId === "designation") {
+      return (
+        <span className="block whitespace-normal break-words leading-snug text-[10px]" title={g.label}>
+          {g.label}
+        </span>
+      );
+    }
     return <span className="block truncate" title={g.label}>{g.label}</span>;
   };
 
@@ -881,10 +888,10 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
         <div className="w-full overflow-x-auto">
           <table
             className="w-full table-fixed border-collapse text-[10px] leading-tight"
-            style={{ minWidth: prestationMode ? "1740px" : "1180px" }}
+            style={{ minWidth: prestationMode ? "1860px" : "1180px" }}
           >
             <colgroup>
-              <col style={{ width: prestationMode ? "230px" : "185px" }} />
+              <col style={{ width: prestationMode ? "360px" : "185px" }} />
               {prestationMode && <col style={{ width: "270px" }} />}
               {prestationMode && <col style={{ width: "78px" }} />}
               <col style={{ width: prestationMode ? "84px" : "66px" }} />
