@@ -11,6 +11,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
+import { groupByDimension } from "@/lib/stats";
 import type { DimGroup, DimYearStat, FlatRow } from "@/lib/stats";
 import { getDimension } from "@/lib/dimensions";
 import { fmtInt, fmtMAD, fmtMDH, fmtPct, safeDiv } from "@/lib/format";
@@ -209,6 +210,46 @@ function getRubriqueLabel(market: Pick<PrestationMarketDetail, "rubriqueCode" | 
   return market.rubriqueCode || market.rubrique || "Non renseignée";
 }
 
+type PrestationSummaryFilters = {
+  exercice: string;
+  rubrique: string;
+  prestataire: string;
+  nature: string;
+  programme: string;
+  projet: string;
+};
+
+const EMPTY_PRESTATION_SUMMARY_FILTERS: PrestationSummaryFilters = {
+  exercice: "",
+  rubrique: "",
+  prestataire: "",
+  nature: "",
+  programme: "",
+  projet: "",
+};
+
+function getRowRubriqueKey(row: Pick<FlatRow, "rubrique" | "intituleRubrique">): string {
+  return `${String(row.rubrique ?? "").trim()}::${String(row.intituleRubrique ?? "").trim()}`;
+}
+
+function getRowRubriqueLabel(row: Pick<FlatRow, "rubrique" | "intituleRubrique">): string {
+  const code = String(row.rubrique ?? "").trim();
+  const title = String(row.intituleRubrique ?? "").trim();
+  if (code && title) return `${code} — ${title}`;
+  return code || title || "Rubrique non renseignée";
+}
+
+function getGroupRubriqueSummary(rows: FlatRow[]): string[] {
+  const items = new Map<string, string>();
+  for (const row of rows) {
+    const label = getRowRubriqueLabel(row);
+    if (label !== "Rubrique non renseignée") items.set(getRowRubriqueKey(row), label);
+  }
+  return [...items.values()].sort((a, b) =>
+    a.localeCompare(b, "fr", { sensitivity: "base", numeric: true })
+  );
+}
+
 function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
   const map = new Map<string, PrestationMarketDetail & { yearSet: Set<string> }>();
   for (const row of rows) {
@@ -338,29 +379,76 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
   const [search, setSearch] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [detailFilters, setDetailFilters] = useState<PrestationDetailFilters>(EMPTY_PRESTATION_FILTERS);
+  const [prestationFilters, setPrestationFilters] = useState<PrestationSummaryFilters>(EMPTY_PRESTATION_SUMMARY_FILTERS);
 
   const metricLabel = METRICS.find((m) => m.id === metric)?.label ?? "";
   const range = years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : (years[0] ?? "");
+  const prestationMode = dimensionId === "designation";
 
-  /* Totaux cumulés */
+  const prestationFilterOptions = useMemo(() => {
+    const rows = groups.flatMap((group) => group.rows);
+    const unique = (values: string[]) =>
+      [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base", numeric: true }));
+    const rubriques = new Map<string, string>();
+    for (const row of rows) rubriques.set(getRowRubriqueKey(row), getRowRubriqueLabel(row));
+    return {
+      exercices: unique(rows.map((row) => row.exercice)),
+      rubriques: [...rubriques.entries()].sort((a, b) => a[1].localeCompare(b[1], "fr", { sensitivity: "base", numeric: true })),
+      prestataires: unique(rows.map((row) => row.prestataire || "")),
+      natures: unique(rows.map((row) => row.nature || "")),
+      programmes: unique(rows.map((row) => row.programme || "")),
+      projets: unique(rows.map((row) => row.projets || "")),
+    };
+  }, [groups]);
+
+  const analysisGroups = useMemo(() => {
+    if (!prestationMode || !dim) return groups;
+    const query = search.trim().toLocaleLowerCase("fr");
+    const hasFilters = Boolean(query) || Object.values(prestationFilters).some(Boolean);
+    if (!hasFilters) return groups;
+
+    const filteredRows = groups.flatMap((group) => group.rows).filter((row) => {
+      if (query) {
+        const haystack = [
+          row.objet, row.numEngagement, row.rubrique, row.intituleRubrique,
+          row.prestataire, row.nature, row.programme, row.projets,
+        ].join(" ").toLocaleLowerCase("fr");
+        if (!haystack.includes(query)) return false;
+      }
+      if (prestationFilters.exercice && row.exercice !== prestationFilters.exercice) return false;
+      if (prestationFilters.rubrique && getRowRubriqueKey(row) !== prestationFilters.rubrique) return false;
+      if (prestationFilters.prestataire && row.prestataire !== prestationFilters.prestataire) return false;
+      if (prestationFilters.nature && row.nature !== prestationFilters.nature) return false;
+      if (prestationFilters.programme && row.programme !== prestationFilters.programme) return false;
+      if (prestationFilters.projet && row.projets !== prestationFilters.projet) return false;
+      return true;
+    });
+
+    return filteredRows.length
+      ? groupByDimension(filteredRows, dim.keyFn, dim.subFn, dim.labelFn)
+      : [];
+  }, [groups, prestationMode, dim, search, prestationFilters]);
+
+  /* Totaux cumulés — suivent les filtres du tableau des prestations */
   const totals = useMemo(
     () => ({
-      groups: groups.length,
-      count: groups.reduce((s, g) => s + g.count, 0),
-      cp: groups.reduce((s, g) => s + g.cp, 0),
-      eng: groups.reduce((s, g) => s + g.eng, 0),
-      ord: groups.reduce((s, g) => s + g.ord, 0),
-      pay: groups.reduce((s, g) => s + g.pay, 0),
-      ce: groups.reduce((s, g) => s + g.ce, 0),
-      ceOpen: groups.reduce((s, g) => s + g.ceOpen, 0),
-      ceEngaged: groups.reduce((s, g) => s + g.ceEngaged, 0),
+      groups: analysisGroups.length,
+      count: analysisGroups.reduce((s, g) => s + g.count, 0),
+      cp: analysisGroups.reduce((s, g) => s + g.cp, 0),
+      eng: analysisGroups.reduce((s, g) => s + g.eng, 0),
+      ord: analysisGroups.reduce((s, g) => s + g.ord, 0),
+      pay: analysisGroups.reduce((s, g) => s + g.pay, 0),
+      ce: analysisGroups.reduce((s, g) => s + g.ce, 0),
+      ceOpen: analysisGroups.reduce((s, g) => s + g.ceOpen, 0),
+      ceEngaged: analysisGroups.reduce((s, g) => s + g.ceEngaged, 0),
     }),
-    [groups]
+    [analysisGroups]
   );
 
   /* Groupes triés selon le mode choisi */
   const sortedGroups = useMemo(() => {
-    const arr = [...groups];
+    const arr = [...analysisGroups];
     switch (sortMode) {
       case "total":
         return arr.sort((a, b) => (b.cp + b.ce) - (a.cp + a.ce));
@@ -373,21 +461,22 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
       default:
         return arr.sort((a, b) => b.cp - a.cp);
     }
-  }, [groups, sortMode]);
+  }, [analysisGroups, sortMode]);
 
-  /* Groupes filtrés pour le tableau croisé */
+  /* Les filtres du tableau des prestations sont appliqués aux lignes sources. */
   const shownGroups = useMemo(() => {
+    if (prestationMode) return sortedGroups;
     const q = search.trim().toLowerCase();
     if (!q) return sortedGroups;
     return sortedGroups.filter(
       (g) =>
         g.label.toLowerCase().includes(q) || (g.sublabel ?? "").toLowerCase().includes(q)
     );
-  }, [sortedGroups, search]);
+  }, [sortedGroups, search, prestationMode]);
 
   /* Données du graphique empilé : 7 premiers groupes + « Autres » */
   const chart = useMemo(() => {
-    const byMetric = [...groups].sort((a, b) => b[metric] - a[metric]);
+    const byMetric = [...analysisGroups].sort((a, b) => b[metric] - a[metric]);
     const top = byMetric.slice(0, 7);
     const rest = byMetric.slice(7);
     const rows = years.map((year) => {
@@ -405,18 +494,16 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
       return obj;
     });
     return { rows, top, hasRest: rest.length > 0, restCount: rest.length };
-  }, [groups, years, metric]);
+  }, [analysisGroups, years, metric]);
 
   /* Groupe sélectionné (par défaut le premier du tri courant) */
   const selected = useMemo(() => {
     if (selectedKey !== null) {
-      const found = groups.find((g) => g.key === selectedKey);
+      const found = analysisGroups.find((g) => g.key === selectedKey);
       if (found) return found;
     }
     return sortedGroups[0] ?? null;
-  }, [selectedKey, groups, sortedGroups]);
-
-  const prestationMode = dimensionId === "designation";
+  }, [selectedKey, analysisGroups, sortedGroups]);
   const selectedMarkets = useMemo(
     () => (prestationMode && selected ? aggregatePrestationMarkets(selected.rows) : []),
     [prestationMode, selected]
@@ -696,8 +783,8 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Rechercher un ${dim.label.toLowerCase()}…`}
-                className="h-7 w-44 rounded-lg border border-slate-300 bg-white pl-6 pr-2 text-[11.5px] text-slate-700 outline-none placeholder:text-slate-400 focus:border-emerald-500"
+                placeholder={prestationMode ? "Prestation, N° marché, rubrique…" : `Rechercher un ${dim.label.toLowerCase()}…`}
+                className="h-7 w-56 rounded-lg border border-slate-300 bg-white pl-6 pr-2 text-[11.5px] text-slate-700 outline-none placeholder:text-slate-400 focus:border-emerald-500"
               />
             </div>
             <select
@@ -714,13 +801,79 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
             </select>
           </div>
         </div>
+
+        {prestationMode && (
+          <div className="grid grid-cols-1 gap-2 border-b border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Exercice</span>
+              <select value={prestationFilters.exercice} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, exercice: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                <option value="">Tous les exercices</option>
+                {prestationFilterOptions.exercices.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Rubrique</span>
+              <select value={prestationFilters.rubrique} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, rubrique: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                <option value="">Toutes les rubriques</option>
+                {prestationFilterOptions.rubriques.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Prestataire</span>
+              <select value={prestationFilters.prestataire} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, prestataire: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                <option value="">Tous les prestataires</option>
+                {prestationFilterOptions.prestataires.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Nature du marché</span>
+              <select value={prestationFilters.nature} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, nature: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                <option value="">Toutes les natures</option>
+                {prestationFilterOptions.natures.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Programme</span>
+              <select value={prestationFilters.programme} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, programme: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                <option value="">Tous les programmes</option>
+                {prestationFilterOptions.programmes.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Projet</span>
+              <select value={prestationFilters.projet} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, projet: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+                <option value="">Tous les projets</option>
+                {prestationFilterOptions.projets.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <div className="flex items-end 2xl:col-span-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setPrestationFilters(EMPTY_PRESTATION_SUMMARY_FILTERS);
+                  setSelectedKey(null);
+                }}
+                disabled={!search && !Object.values(prestationFilters).some(Boolean)}
+                className="h-8 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Réinitialiser les filtres
+              </button>
+              <span className="ml-auto self-center text-[10px] text-slate-500">
+                {fmtInt(shownGroups.length)} prestations · {fmtInt(analysisGroups.reduce((sum, group) => sum + aggregatePrestationMarkets(group.rows).length, 0))} marchés
+              </span>
+            </div>
+          </div>
+        )}
         <div className="w-full overflow-x-auto">
           <table
             className="w-full table-fixed border-collapse text-[10px] leading-tight"
-            style={{ minWidth: prestationMode ? "1380px" : "1180px" }}
+            style={{ minWidth: prestationMode ? "1740px" : "1180px" }}
           >
             <colgroup>
               <col style={{ width: prestationMode ? "230px" : "185px" }} />
+              {prestationMode && <col style={{ width: "270px" }} />}
+              {prestationMode && <col style={{ width: "78px" }} />}
               <col style={{ width: prestationMode ? "84px" : "66px" }} />
               {years.map((year) => <col key={year} style={{ width: prestationMode ? "160px" : "145px" }} />)}
               <col style={{ width: "68px" }} />
@@ -730,9 +883,13 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                 <th className="sticky left-0 z-20 bg-slate-100 px-2.5 py-2 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">
                   {prestationMode ? "Intitulé de prestation" : dim.label}
                 </th>
-                <th className="px-1.5 py-2 text-left text-[8px] font-semibold uppercase tracking-wide text-slate-600">
-                  {prestationMode ? "Indicateurs" : "Indicateurs"}
-                </th>
+                {prestationMode && (
+                  <>
+                    <th className="px-2 py-2 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">Rubrique</th>
+                    <th className="px-2 py-2 text-center text-[9px] font-semibold uppercase tracking-wide text-slate-600">N° marchés</th>
+                  </>
+                )}
+                <th className="px-1.5 py-2 text-left text-[8px] font-semibold uppercase tracking-wide text-slate-600">Indicateurs</th>
                 {years.map((year, index) => (
                   <th
                     key={year}
@@ -759,6 +916,28 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                       <div className="mt-0.5 truncate text-[9px] text-slate-400" title={group.sublabel}>{group.sublabel}</div>
                     )}
                   </td>
+                  {prestationMode && (
+                    <>
+                      <td className="border-r border-slate-100 px-2 py-2 align-top text-[9px] text-slate-600">
+                        {(() => {
+                          const rubriques = getGroupRubriqueSummary(group.rows);
+                          return (
+                            <div className="max-w-[250px]" title={rubriques.join(" | ") || "Rubrique non renseignée"}>
+                              {rubriques.length ? (
+                                <>
+                                  <span className="block truncate font-semibold text-slate-700">{rubriques[0]}</span>
+                                  {rubriques.length > 1 && <span className="mt-0.5 block text-[8px] text-slate-400">+ {rubriques.length - 1} autre(s) rubrique(s)</span>}
+                                </>
+                              ) : <span className="text-slate-400">Non renseignée</span>}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td className="tnum border-r border-slate-100 px-2 py-2 text-center align-top font-semibold text-slate-700">
+                        {fmtInt(aggregatePrestationMarkets(group.rows).length)}
+                      </td>
+                    </>
+                  )}
                   <td className="border-r border-slate-100 px-1.5 py-2 align-top">
                     {prestationMode ? <PrestationYearMetricLabels /> : <YearMetricLabels />}
                   </td>
@@ -784,7 +963,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
               ))}
               {shownGroups.length === 0 && (
                 <tr>
-                  <td colSpan={years.length + 3} className="px-3 py-10 text-center text-[12px] text-slate-400">
+                  <td colSpan={years.length + (prestationMode ? 5 : 3)} className="px-3 py-10 text-center text-[12px] text-slate-400">
                     Aucun {dim.label.toLowerCase()} ne correspond à la recherche.
                   </td>
                 </tr>
@@ -803,6 +982,14 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                       : <YearMetricsCell stat={sumYearStats(shownGroups, year)} />}
                   </td>
                 ))}
+                {prestationMode && (
+                  <>
+                    <td className="px-2 py-2.5 text-[9px] text-slate-500">Rubriques des prestations affichées</td>
+                    <td className="tnum px-2 py-2.5 text-center">
+                      {fmtInt(aggregatePrestationMarkets(shownGroups.flatMap((group) => group.rows)).length)}
+                    </td>
+                  </>
+                )}
                 <td className="tnum px-2 py-2.5 text-right">{nf1.format(shownGroups.reduce((total, group) => total + group.part, 0))} %</td>
               </tr>
             </tfoot>
