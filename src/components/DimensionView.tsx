@@ -854,7 +854,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                 </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1500px] border-collapse text-[9.5px] leading-tight">
+                <table className="w-full min-w-[1580px] border-collapse text-[9.5px] leading-tight">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr className="border-b border-slate-200 text-[8.5px] uppercase tracking-wide">
                       <th className="sticky left-0 z-10 bg-slate-100 px-2.5 py-2 text-left">N° engagement / marché</th>
@@ -887,6 +887,9 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                         <td className="px-2 py-2 text-slate-600">
                           <span className="block max-w-[220px] truncate" title={`Programme ${market.programme} · ${market.projet} · ${market.rubrique}`}>
                             {market.programme} · {market.projet}
+                          </span>
+                          <span className="block max-w-[220px] truncate text-[8px] text-slate-400" title={market.rubrique}>
+                            {market.rubrique}
                           </span>
                         </td>
                         <td className="px-2 py-2 text-slate-600"><span className="block max-w-[180px] truncate" title={market.prestataire}>{market.prestataire || "—"}</span></td>
