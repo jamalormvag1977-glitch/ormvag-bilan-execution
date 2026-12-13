@@ -39,6 +39,7 @@ function normalizeDesignation(value: string): string {
     .replace(/\bstations?\s+de\s+pompage\b/g, " station pompage ")
     .replace(/\bmarche\s+(?:cadre|reconductible)(?:\s+sur\s+(?:\d+|trois|cinq)\s+ans?)?\b/g, " ")
     .replace(/\bmc\b/g, " ")
+    .replace(/\b(?:du|de la|de l)\s+perimetre(?:\s+du)?(?:\s+gharb)?\b.*$/u, " ")
     .replace(/\bsur\s+(?:\d+|trois|cinq)\s+ans?\b/g, " ")
     .replace(
       /\b(?:au niveau du perimetre|dans le perimetre|sur le perimetre|au niveau de la zone|dans la zone|au niveau de la province|dans la province|au niveau de la commune|dans la commune)\b.*$/u,
