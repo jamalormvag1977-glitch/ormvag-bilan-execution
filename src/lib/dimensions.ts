@@ -37,7 +37,9 @@ function normalizeDesignation(value: string): string {
     .replace(/\b(?:moyen|moyenne)\s+tension\b/g, " moyenne tension ")
     .replace(/\bsp\b/g, " station pompage ")
     .replace(/\bstations?\s+de\s+pompage\b/g, " station pompage ")
-    .replace(/\b(?:marche\s+cadre|marche\s+reconductible(?:\s+sur\s+\d+\s+ans?)?|mc)\b/g, " ")
+    .replace(/\bmarche\s+(?:cadre|reconductible)(?:\s+sur\s+(?:\d+|trois|cinq)\s+ans?)?\b/g, " ")
+    .replace(/\bmc\b/g, " ")
+    .replace(/\bsur\s+(?:\d+|trois|cinq)\s+ans?\b/g, " ")
     .replace(
       /\b(?:au niveau du perimetre|dans le perimetre|sur le perimetre|au niveau de la zone|dans la zone|au niveau de la province|dans la province|au niveau de la commune|dans la commune)\b.*$/u,
       " "
