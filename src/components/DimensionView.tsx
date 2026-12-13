@@ -211,6 +211,7 @@ const EMPTY_PRESTATION_FILTERS: PrestationDetailFilters = {
   search: "",
   exercice: "",
   rubrique: "",
+  prestation: "",
   prestataire: "",
   nature: "",
   programme: "",
@@ -231,6 +232,7 @@ type PrestationSummaryFilters = {
   numeroPrestation: string;
   exercice: string;
   rubrique: string;
+  prestation: string;
   prestataire: string;
   nature: string;
   programme: string;
@@ -242,6 +244,7 @@ const EMPTY_PRESTATION_SUMMARY_FILTERS: PrestationSummaryFilters = {
   numeroPrestation: "",
   exercice: "",
   rubrique: "",
+  prestation: "",
   prestataire: "",
   nature: "",
   programme: "",
@@ -447,22 +450,43 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
   const range = years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : (years[0] ?? "");
   const prestationMode = dimensionId === "designation";
 
+  const allPrestationRows = useMemo(
+    () => groups.flatMap((group) => group.rows),
+    [groups]
+  );
+
+  // Filtres en cascade dans l'analyse par prestation :
+  // Programme -> Projet -> Rubrique -> Prestation.
   const prestationFilterOptions = useMemo(() => {
-    const rows = groups.flatMap((group) => group.rows);
     const unique = (values: string[]) =>
       [...new Set(values.map((value) => value.trim()).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base", numeric: true }));
+
+    const projectRows = allPrestationRows.filter(
+      (row) => !prestationFilters.programme || row.programme === prestationFilters.programme
+    );
+    const rubriqueRows = projectRows.filter(
+      (row) => !prestationFilters.projet || row.projets === prestationFilters.projet
+    );
+    const prestationRows = rubriqueRows.filter(
+      (row) => !prestationFilters.rubrique || getRowRubriqueKey(row) === prestationFilters.rubrique
+    );
+
     const rubriques = new Map<string, string>();
-    for (const row of rows) rubriques.set(getRowRubriqueKey(row), getRowRubriqueLabel(row));
+    for (const row of rubriqueRows) {
+      rubriques.set(getRowRubriqueKey(row), getRowRubriqueLabel(row));
+    }
+
     return {
-      exercices: unique(rows.map((row) => row.exercice)),
+      exercices: unique(allPrestationRows.map((row) => row.exercice)),
       rubriques: [...rubriques.entries()].sort((a, b) => a[1].localeCompare(b[1], "fr", { sensitivity: "base", numeric: true })),
-      prestataires: unique(rows.map((row) => row.prestataire || "")),
-      natures: unique(rows.map((row) => row.nature || "")),
-      programmes: unique(rows.map((row) => row.programme || "")),
-      projets: unique(rows.map((row) => row.projets || "")),
+      prestataires: unique(allPrestationRows.map((row) => row.prestataire || "")),
+      natures: unique(allPrestationRows.map((row) => row.nature || "")),
+      programmes: unique(allPrestationRows.map((row) => row.programme || "")),
+      projets: unique(projectRows.map((row) => row.projets || "")),
+      prestations: unique(prestationRows.map((row) => row.objet || "")),
     };
-  }, [groups]);
+  }, [allPrestationRows, prestationFilters.programme, prestationFilters.projet, prestationFilters.rubrique]);
 
   const analysisGroups = useMemo(() => {
     if (!prestationMode || !dim) return groups;
@@ -488,6 +512,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
       ) return false;
       if (prestationFilters.exercice && row.exercice !== prestationFilters.exercice) return false;
       if (prestationFilters.rubrique && getRowRubriqueKey(row) !== prestationFilters.rubrique) return false;
+      if (prestationFilters.prestation && row.objet !== prestationFilters.prestation) return false;
       if (prestationFilters.prestataire && row.prestataire !== prestationFilters.prestataire) return false;
       if (prestationFilters.nature && row.nature !== prestationFilters.nature) return false;
       if (prestationFilters.programme && row.programme !== prestationFilters.programme) return false;
@@ -882,7 +907,57 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
         {prestationMode && (
           <div className="grid grid-cols-1 gap-2 border-b border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             <label className="block min-w-0">
-              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Intitulé de prestation</span>
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Programme</span>
+              <select
+                value={prestationFilters.programme}
+                onChange={(e) => setPrestationFilters((prev) => ({
+                  ...prev, programme: e.target.value, projet: "", rubrique: "", prestation: "",
+                }))}
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              >
+                <option value="">Tous les programmes</option>
+                {prestationFilterOptions.programmes.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Projet</span>
+              <select
+                value={prestationFilters.projet}
+                onChange={(e) => setPrestationFilters((prev) => ({
+                  ...prev, projet: e.target.value, rubrique: "", prestation: "",
+                }))}
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              >
+                <option value="">Tous les projets</option>
+                {prestationFilterOptions.projets.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Rubrique</span>
+              <select
+                value={prestationFilters.rubrique}
+                onChange={(e) => setPrestationFilters((prev) => ({
+                  ...prev, rubrique: e.target.value, prestation: "",
+                }))}
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              >
+                <option value="">Toutes les rubriques</option>
+                {prestationFilterOptions.rubriques.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Prestation</span>
+              <select
+                value={prestationFilters.prestation}
+                onChange={(e) => setPrestationFilters((prev) => ({ ...prev, prestation: e.target.value }))}
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              >
+                <option value="">Toutes les prestations</option>
+                {prestationFilterOptions.prestations.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Recherche par intitulé</span>
               <input
                 value={prestationFilters.intitule}
                 onChange={(e) => setPrestationFilters((prev) => ({ ...prev, intitule: e.target.value }))}
@@ -901,44 +976,35 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
             </label>
             <label className="block min-w-0">
               <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Exercice</span>
-              <select value={prestationFilters.exercice} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, exercice: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+              <select
+                value={prestationFilters.exercice}
+                onChange={(e) => setPrestationFilters((prev) => ({ ...prev, exercice: e.target.value }))}
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              >
                 <option value="">Tous les exercices</option>
                 {prestationFilterOptions.exercices.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </label>
             <label className="block min-w-0">
-              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Rubrique</span>
-              <select value={prestationFilters.rubrique} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, rubrique: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
-                <option value="">Toutes les rubriques</option>
-                {prestationFilterOptions.rubriques.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <label className="block min-w-0">
               <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Prestataire</span>
-              <select value={prestationFilters.prestataire} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, prestataire: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+              <select
+                value={prestationFilters.prestataire}
+                onChange={(e) => setPrestationFilters((prev) => ({ ...prev, prestataire: e.target.value }))}
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              >
                 <option value="">Tous les prestataires</option>
                 {prestationFilterOptions.prestataires.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </label>
             <label className="block min-w-0">
               <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Nature du marché</span>
-              <select value={prestationFilters.nature} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, nature: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
+              <select
+                value={prestationFilters.nature}
+                onChange={(e) => setPrestationFilters((prev) => ({ ...prev, nature: e.target.value }))}
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              >
                 <option value="">Toutes les natures</option>
                 {prestationFilterOptions.natures.map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-            </label>
-            <label className="block min-w-0">
-              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Programme</span>
-              <select value={prestationFilters.programme} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, programme: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
-                <option value="">Tous les programmes</option>
-                {prestationFilterOptions.programmes.map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-            </label>
-            <label className="block min-w-0">
-              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Projet</span>
-              <select value={prestationFilters.projet} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, projet: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
-                <option value="">Tous les projets</option>
-                {prestationFilterOptions.projets.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </label>
             <div className="flex items-end 2xl:col-span-4">
