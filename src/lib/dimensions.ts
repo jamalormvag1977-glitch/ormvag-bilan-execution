@@ -31,7 +31,7 @@ export interface DimensionDef {
 function normalizeRubrique(value: string): string {
   return String(value ?? "")
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLocaleUpperCase("fr")
     .replace(/[^A-Z0-9]/g, "");
 }
@@ -62,7 +62,7 @@ function normalizeDesignation(value: string): string {
       /\b(?:au niveau du perimetre|dans le perimetre|sur le perimetre|au niveau de la zone|dans la zone|au niveau de la province|dans la province|au niveau de la commune|dans la commune)\b.*$/u,
       " "
     )
-    .replace(/\b(?:en|sur)\s+(?:deux|trois|quatre|cinq)\s+lots?\b/g, " ")
+    .replace(/\b(?:en|sur)\s+(?:\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+lots?\b/g, " ")
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:ha|hectares?|km|ml|m2)\b/g, " ")
     .replace(/\b(?:lot|lots)\s*(?:n\s*[°o]?\s*)?\d+\b/g, " ")
     .replace(/[.,;:()/_-]/g, " ")
