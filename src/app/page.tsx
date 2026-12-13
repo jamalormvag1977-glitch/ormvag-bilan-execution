@@ -71,7 +71,7 @@ export default function Page() {
     [datasets, years, dimDef]
   );
   const dimGroups = useMemo(
-    () => (dimDef ? groupByDimension(flatRows, dimDef.keyFn, dimDef.subFn) : []),
+    () => (dimDef ? groupByDimension(flatRows, dimDef.keyFn, dimDef.subFn, dimDef.labelFn) : []),
     [flatRows, dimDef]
   );
 
