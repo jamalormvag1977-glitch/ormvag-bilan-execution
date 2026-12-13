@@ -256,8 +256,8 @@ function countDistinctMarkets(rows: FlatRow[]): number {
     if (!String(row.nature ?? "").toLocaleUpperCase("fr").includes("MARCHE")) continue;
     const number = String(row.numEngagement ?? "").trim()
       .toLocaleUpperCase("fr")
-      .replace(/\\s+/g, " ")
-      .replace(/(^|[\\/-])0+(\\d)/g, "$1$2");
+      .replace(/\s+/g, " ")
+      .replace(/(^|[\/-])0+(\d)/g, "$1$2");
     if (number) numbers.add(number);
   }
   return numbers.size;
