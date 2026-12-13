@@ -18,11 +18,14 @@ export interface DimensionDef {
 }
 
 /**
- * Clé de regroupement des prestations :
- * - neutralise accents, ponctuation et mots grammaticaux ;
- * - ignore l'ordre des mots (ex. « contrôle et recensement ») ;
- * - ignore les précisions géographiques ajoutées en fin d'intitulé
- *   (ex. « au niveau du périmètre du Gharb »).
+ * Clé de regroupement métier des prestations sur 2020–2025.
+ *
+ * On ne cherche pas seulement une égalité littérale : les mêmes prestations
+ * peuvent être relancées avec un autre numéro de marché, une rédaction
+ * légèrement différente, une abréviation (SP), ou être qualifiées de
+ * « marché cadre » / « marché reconductible ».
+ *
+ * Les familles techniques explicites passent avant la normalisation générale.
  * Le libellé original reste affiché dans le tableau.
  */
 function normalizeDesignation(value: string): string {
@@ -31,22 +34,103 @@ function normalizeDesignation(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("fr")
     .replace(/[’‘`']/g, " ")
-    .replace(/[.,;:()/_-]/g, " ")
+    .replace(/\b(?:moyen|moyenne)\s+tension\b/g, " moyenne tension ")
+    .replace(/\bsp\b/g, " station pompage ")
+    .replace(/\bstations?\s+de\s+pompage\b/g, " station pompage ")
+    .replace(/\b(?:marche\s+cadre|marche\s+reconductible(?:\s+sur\s+\d+\s+ans?)?|mc)\b/g, " ")
     .replace(
       /\b(?:au niveau du perimetre|dans le perimetre|sur le perimetre|au niveau de la zone|dans la zone|au niveau de la province|dans la province|au niveau de la commune|dans la commune)\b.*$/u,
       " "
     )
+    .replace(/\b(?:en|sur)\s+(?:deux|trois|quatre|cinq)\s+lots?\b/g, " ")
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:ha|hectares?|km|ml|m2)\b/g, " ")
+    .replace(/\b(?:lot|lots)\s*(?:n\s*)?\d+\b/g, " ")
+    .replace(/[.,;:()/_-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 
+  // Familles que les données ORMVAG montrent comme récurrentes.
+  // Les variantes sont regroupées même si le texte complet diffère.
+  if (/\bgarniss\w*\b/.test(normalized)) return "famille:garnissage";
+  if (/\bmoyen(?:ne)?\s+tension\b/.test(normalized)) return "famille:moyenne-tension";
+  if (/\bbasse\s+tension\b/.test(normalized)) return "famille:basse-tension";
+  if (/\bpompage\s+priv\w*\b/.test(normalized)) return "famille:pompage-prive";
+
+  if (
+    /\bautomates?\b/.test(normalized) &&
+    /\bvariateurs?\b/.test(normalized) &&
+    /\b(?:demarreurs?|superviseurs?)\b/.test(normalized)
+  ) return "famille:automates-variateurs-stations-pompage";
+
+  if (/\bamiante\s+ciment\b/.test(normalized) && /\bpehd\b/.test(normalized)) {
+    return /\bassistance\s+technique\b/.test(normalized)
+      ? "famille:assistance-remplacement-conduites-amiante-pehd"
+      : "famille:remplacement-conduites-amiante-pehd";
+  }
+
+  if (/\bplantation\b/.test(normalized) && /\barbres?\s+fruitiers?\b/.test(normalized)) {
+    return /\bassistance\s+technique\b/.test(normalized)
+      ? "famille:assistance-plantation-arbres-fruitiers"
+      : "famille:plantation-arbres-fruitiers";
+  }
+
+  if (/\bcurage\b/.test(normalized) && /\bcanaux?\b/.test(normalized)) {
+    return "famille:curage-canaux";
+  }
+  if (/\bcurage\b/.test(normalized) && /\breseaux?\b/.test(normalized)) {
+    return "famille:curage-reseaux";
+  }
+  if (
+    /\bhydromecaniques?\b/.test(normalized) &&
+    /\bconduites?\b/.test(normalized) &&
+    /\bpompage\b/.test(normalized)
+  ) return "famille:equipements-hydromecaniques-conduites-pompage";
+  if (/\bentretien\b/.test(normalized) && /\bbatiments?\b/.test(normalized)) {
+    return "famille:entretien-batiments";
+  }
+  if (/\bmaintenance\b/.test(normalized) && /\bdebitmetres?\b/.test(normalized)) {
+    return "famille:maintenance-debitmetres";
+  }
+  if (
+    /\b(?:acquisition|achat|fourniture|installation)\b/.test(normalized) &&
+    /\bdebitmetres?\b/.test(normalized)
+  ) return "famille:fourniture-debitmetres";
+  if (
+    /\bgroupes?\s+(?:moto|mono)pompes?\b/.test(normalized) &&
+    /\b(?:fourniture|installation|essai)\b/.test(normalized)
+  ) return "famille:fourniture-groupes-motopompes";
+  if (
+    /\bmoteurs?\s+electriques?\b/.test(normalized) &&
+    /\bpompage\b/.test(normalized)
+  ) return "famille:moteurs-electriques-stations-pompage";
+  if (
+    /\bmaintenance\b/.test(normalized) &&
+    /\bmecanique\b/.test(normalized) &&
+    /\bpompes?\b/.test(normalized)
+  ) return "famille:maintenance-mecanique-pompes";
+
+  // Normalisation générale : accents, singulier/pluriel, ordre des mots,
+  // abréviations et mentions administratives ne créent pas de nouvelles lignes.
   const stopWords = new Set([
     "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
     "en", "et", "la", "le", "les", "lui", "ou", "par", "pour", "que",
-    "qui", "sur", "un", "une", "d", "l",
+    "qui", "sur", "un", "une", "d", "l", "travaux", "prestation",
+    "prestations", "marche", "cadre", "reconductible", "niveau",
   ]);
+  const irregulars: Record<string, string> = {
+    canaux: "canal",
+    materiaux: "materiau",
+    travaux: "travail",
+    chevaux: "cheval",
+  };
 
   return normalized
     .split(" ")
+    .map((token) => irregulars[token] ?? (
+      token.length > 4 && token.endsWith("s") && !token.endsWith("us") && !token.endsWith("is")
+        ? token.slice(0, -1)
+        : token
+    ))
     .filter((token) => token && !stopWords.has(token))
     .sort((a, b) => a.localeCompare(b, "fr"))
     .join(" ");
