@@ -11,21 +11,24 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
-import type { DimGroup, DimYearStat } from "@/lib/stats";
+import type { DimGroup, DimYearStat, FlatRow } from "@/lib/stats";
 import { getDimension } from "@/lib/dimensions";
 import { fmtInt, fmtMAD, fmtMDH, fmtPct, safeDiv } from "@/lib/format";
 
-type Metric = "cp" | "eng" | "ord" | "pay";
-type SortMode = "cp" | "pay" | "count" | "alpha";
+type Metric = "cp" | "eng" | "ord" | "pay" | "ce" | "ceEngaged";
+type SortMode = "cp" | "total" | "pay" | "count" | "alpha";
 
 const METRICS: { id: Metric; label: string; short: string }[] = [
   { id: "cp", label: "Crédits de paiement", short: "CP" },
-  { id: "eng", label: "Engagé", short: "ENG" },
-  { id: "ord", label: "Ordonnancé", short: "ORD" },
+  { id: "eng", label: "Engagements sur CP", short: "ENG CP" },
+  { id: "ord", label: "Ordonnancements sur CP", short: "ORD CP" },
+  { id: "ce", label: "Crédits d'engagement", short: "CE" },
+  { id: "ceEngaged", label: "Engagements sur CE", short: "ENG CE" },
   { id: "pay", label: "Payé", short: "PAY" },
 ];
 
 const SORTS: { id: SortMode; label: string }[] = [
+  { id: "total", label: "Total CP + CE" },
   { id: "cp", label: "Crédits de paiement" },
   { id: "pay", label: "Paiements" },
   { id: "count", label: "Nombre d'engagements" },
@@ -116,6 +119,115 @@ function YearMetricsCell({ stat }: { stat?: DimYearStat }) {
   );
 }
 
+function PrestationYearMetricLabels() {
+  return (
+    <div className="min-w-[78px] space-y-1 text-[8.5px] leading-tight">
+      {["CP", "CE", "CP + CE", "ENG CP", "ENG CE", "ENG CP + CE", "ORD CP"].map((label, index) => (
+        <div key={label} className={index === 2 || index === 5 ? "border-y border-slate-100 py-1 font-semibold text-slate-600" : "font-medium text-slate-500"}>
+          {label}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PrestationYearMetricsCell({ stat }: { stat?: DimYearStat }) {
+  if (!stat) return <span className="text-[9px] text-slate-300">—</span>;
+  const totalCredits = stat.cp + stat.ce;
+  const totalEngaged = stat.eng + stat.ceEngaged;
+  return (
+    <div className="min-w-[150px] space-y-1 text-[8.5px] leading-tight">
+      <div className="flex justify-end whitespace-nowrap text-slate-700"><strong className="tnum text-[9px]">{fmtMDH(stat.cp)}</strong></div>
+      <div className="flex justify-end whitespace-nowrap text-slate-700"><strong className="tnum text-[9px]">{fmtMDH(stat.ce)}</strong></div>
+      <div className="flex justify-end border-y border-slate-100 py-1 whitespace-nowrap text-slate-900"><strong className="tnum text-[9px]">{fmtMDH(totalCredits)}</strong></div>
+      <div className="flex justify-end whitespace-nowrap text-slate-700">
+        <span className="tnum">{fmtMDH(stat.eng)}</span>
+        <strong className="ml-1 text-emerald-700">{fmtPct(safeDiv(stat.eng, stat.cp))}</strong>
+      </div>
+      <div className="flex justify-end whitespace-nowrap text-slate-700">
+        <span className="tnum">{fmtMDH(stat.ceEngaged)}</span>
+        <strong className="ml-1 text-emerald-700">{fmtPct(safeDiv(stat.ceEngaged, stat.ceOpen))}</strong>
+      </div>
+      <div className="flex justify-end border-y border-slate-100 py-1 whitespace-nowrap text-slate-900">
+        <span className="tnum">{fmtMDH(totalEngaged)}</span>
+        <strong className="ml-1 text-emerald-700">{fmtPct(safeDiv(totalEngaged, totalCredits))}</strong>
+      </div>
+      <div className="flex justify-end whitespace-nowrap text-slate-700">
+        <span className="tnum">{fmtMDH(stat.ord)}</span>
+        <strong className="ml-1 text-sky-700">{fmtPct(safeDiv(stat.ord, stat.cp))}</strong>
+      </div>
+    </div>
+  );
+}
+
+interface PrestationMarketDetail {
+  key: string;
+  engagement: string;
+  programme: string;
+  projet: string;
+  rubrique: string;
+  prestataire: string;
+  nature: string;
+  anneeDemarrage: string;
+  exercices: string[];
+  cp: number;
+  ce: number;
+  engCP: number;
+  engCE: number;
+  ordCP: number;
+}
+
+function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
+  const map = new Map<string, PrestationMarketDetail & { yearSet: Set<string> }>();
+  for (const row of rows) {
+    const engagement = String(row.numEngagement ?? "").trim();
+    const normalizedNumber = engagement.toLocaleUpperCase("fr").replace(/\\s+/g, " ");
+    const fallback = [
+      row.exercice, row.programme, row.projets, row.prestataire, row.nature,
+      row.anneeDemarrage, row.objet,
+    ].map((value) => String(value ?? "").trim().toLocaleLowerCase("fr")).join("|");
+    const key = normalizedNumber ? "eng:" + normalizedNumber : "sans-numero:" + fallback;
+    let market = map.get(key);
+    if (!market) {
+      market = {
+        key,
+        engagement: engagement || "Non renseigné",
+        programme: "",
+        projet: "",
+        rubrique: "",
+        prestataire: "",
+        nature: "",
+        anneeDemarrage: "",
+        exercices: [],
+        yearSet: new Set<string>(),
+        cp: 0,
+        ce: 0,
+        engCP: 0,
+        engCE: 0,
+        ordCP: 0,
+      };
+      map.set(key, market);
+    }
+    if (row.exercice) market.yearSet.add(row.exercice);
+    market.programme ||= row.programme || "";
+    market.projet ||= row.projets || "";
+    market.rubrique ||= row.intituleRubrique || row.rubrique || "";
+    market.prestataire ||= row.prestataire || "";
+    market.nature ||= row.nature || "";
+    market.anneeDemarrage ||= row.anneeDemarrage || "";
+    market.cp += row.cpTotal ?? 0;
+    market.ce += row.ceTotal ?? 0;
+    market.engCP += row.engTotal ?? 0;
+    market.engCE += row.credEngages ?? 0;
+    market.ordCP += row.ordonTotal ?? 0;
+  }
+  return [...map.values()]
+    .map(({ yearSet, ...market }) => ({ ...market, exercices: [...yearSet].sort() }))
+    .sort((a, b) =>
+      a.engagement.localeCompare(b.engagement, "fr", { numeric: true, sensitivity: "base" })
+    );
+}
+
 function sumYearStats(groups: DimGroup[], year: string): DimYearStat {
   return groups.reduce<DimYearStat>(
     (total, group) => {
@@ -201,6 +313,8 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
   const sortedGroups = useMemo(() => {
     const arr = [...groups];
     switch (sortMode) {
+      case "total":
+        return arr.sort((a, b) => (b.cp + b.ce) - (a.cp + a.ce));
       case "pay":
         return arr.sort((a, b) => b.pay - a.pay);
       case "count":
@@ -252,6 +366,12 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
     }
     return sortedGroups[0] ?? null;
   }, [selectedKey, groups, sortedGroups]);
+
+  const prestationMode = dimensionId === "designation";
+  const selectedMarkets = useMemo(
+    () => (prestationMode && selected ? aggregatePrestationMarkets(selected.rows) : []),
+    [prestationMode, selected]
+  );
 
   if (!dim) return null;
 
@@ -485,20 +605,23 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
           </div>
         </div>
         <div className="w-full overflow-x-auto">
-          <table className="min-w-[1180px] w-full table-fixed border-collapse text-[10px] leading-tight">
+          <table
+            className="w-full table-fixed border-collapse text-[10px] leading-tight"
+            style={{ minWidth: prestationMode ? "1380px" : "1180px" }}
+          >
             <colgroup>
-              <col style={{ width: "185px" }} />
-              <col style={{ width: "66px" }} />
-              {years.map((year) => <col key={year} style={{ width: "145px" }} />)}
+              <col style={{ width: prestationMode ? "230px" : "185px" }} />
+              <col style={{ width: prestationMode ? "84px" : "66px" }} />
+              {years.map((year) => <col key={year} style={{ width: prestationMode ? "160px" : "145px" }} />)}
               <col style={{ width: "68px" }} />
             </colgroup>
             <thead className="bg-slate-50/95">
               <tr className="border-b border-slate-200">
                 <th className="sticky left-0 z-20 bg-slate-100 px-2.5 py-2 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">
-                  {dim.label}
+                  {prestationMode ? "Intitulé de prestation" : dim.label}
                 </th>
                 <th className="px-1.5 py-2 text-left text-[8px] font-semibold uppercase tracking-wide text-slate-600">
-                  Indicateurs
+                  {prestationMode ? "Indicateurs" : "Indicateurs"}
                 </th>
                 {years.map((year, index) => (
                   <th
@@ -526,13 +649,17 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                       <div className="mt-0.5 truncate text-[9px] text-slate-400" title={group.sublabel}>{group.sublabel}</div>
                     )}
                   </td>
-                  <td className="border-r border-slate-100 px-1.5 py-2 align-top"><YearMetricLabels /></td>
+                  <td className="border-r border-slate-100 px-1.5 py-2 align-top">
+                    {prestationMode ? <PrestationYearMetricLabels /> : <YearMetricLabels />}
+                  </td>
                   {years.map((year, index) => (
                     <td
                       key={year}
                       className={`border-l border-slate-100 px-2.5 py-2 align-top ${index % 2 ? "bg-slate-50/50" : "bg-white"}`}
                     >
-                      <YearMetricsCell stat={group.perYear.find((item) => item.year === year)} />
+                      {prestationMode
+                        ? <PrestationYearMetricsCell stat={group.perYear.find((item) => item.year === year)} />
+                        : <YearMetricsCell stat={group.perYear.find((item) => item.year === year)} />}
                     </td>
                   ))}
                   <td className="px-2 py-2 text-right align-top">
@@ -556,10 +683,14 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
             <tfoot className="bg-emerald-50/90">
               <tr className="border-t-2 border-emerald-200 font-bold text-slate-900">
                 <td className="sticky left-0 z-10 bg-emerald-50 px-2.5 py-2.5">{search.trim() ? "TOTAL FILTRÉ" : "TOTAL GÉNÉRAL"}</td>
-                <td className="border-r border-emerald-100 px-1.5 py-2.5 align-top"><YearMetricLabels /></td>
+                <td className="border-r border-emerald-100 px-1.5 py-2.5 align-top">
+                  {prestationMode ? <PrestationYearMetricLabels /> : <YearMetricLabels />}
+                </td>
                 {years.map((year) => (
                   <td key={year} className="border-l border-emerald-100 px-2.5 py-2.5 align-top">
-                    <YearMetricsCell stat={sumYearStats(shownGroups, year)} />
+                    {prestationMode
+                      ? <PrestationYearMetricsCell stat={sumYearStats(shownGroups, year)} />
+                      : <YearMetricsCell stat={sumYearStats(shownGroups, year)} />}
                   </td>
                 ))}
                 <td className="tnum px-2 py-2.5 text-right">{nf1.format(shownGroups.reduce((total, group) => total + group.part, 0))} %</td>
@@ -568,7 +699,9 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
           </table>
         </div>
         <div className="border-t border-slate-100 px-3.5 py-2 text-[10px] leading-relaxed text-slate-500">
-          ENG CP, ORD CP et PAY CP affichent chacun leur taux calculé sur les CP du même exercice. Les CE correspondent aux crédits d'engagement destinés aux exercices ultérieurs (N+1 et suivants) : ils sont suivis uniquement en crédits ouverts, crédits engagés et taux d'engagement. Aucun ordonnancement CE n'est applicable. Les taux de la ligne TOTAL sont recalculés sur les montants cumulés de chaque exercice.
+          {prestationMode
+            ? "CP + CE présente le cumul des deux enveloppes. ENG CP et ORD CP sont rapportés aux CP ; ENG CE est rapporté aux crédits ouverts CE. Les CE sont suivis uniquement en crédits et engagements : aucun ordonnancement CE n'est applicable. Les taux de la ligne TOTAL sont recalculés sur les montants cumulés de chaque exercice."
+            : "ENG CP, ORD CP et PAY CP affichent chacun leur taux calculé sur les CP du même exercice. Les CE correspondent aux crédits d'engagement destinés aux exercices ultérieurs (N+1 et suivants) : ils sont suivis uniquement en crédits ouverts, crédits engagés et taux d'engagement. Aucun ordonnancement CE n'est applicable. Les taux de la ligne TOTAL sont recalculés sur les montants cumulés de chaque exercice."}
         </div>
       </section>
 
@@ -623,41 +756,64 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
             </div>
 
             {/* Indicateurs cumulés du groupe */}
-            <div className="grid grid-cols-2 gap-2 px-3.5 py-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8">
-              {[
-                {
-                  l: isEngDim(dimensionId) ? "Exercices suivis" : "Engagements",
-                  v: fmtInt(selected.count),
-                },
-                ...(dimensionId !== "prestataire"
-                  ? [{ l: "Prestataires", v: fmtInt(selected.prestataires) }]
-                  : [{ l: "Exercices actifs", v: fmtInt(selected.perYear.length) }]),
-                { l: "Crédits de paiement (MDH)", v: fmtMDH(selected.cp) },
-                { l: "Engagé (MDH)", v: fmtMDH(selected.eng) },
-                { l: "Ordonnancé (MDH)", v: fmtMDH(selected.ord) },
-                { l: "Payé (MDH)", v: fmtMDH(selected.pay) },
-                { l: "Crédits d'engagement (MDH)", v: fmtMDH(selected.ce) },
-                { l: "CE engagés (MDH)", v: fmtMDH(selected.ceEngaged) },
-              ].map((c) => (
-                <div key={c.l} className="rounded-lg bg-slate-50 px-2.5 py-2">
-                  <p className="text-[9.5px] font-semibold uppercase tracking-wide text-slate-400">{c.l}</p>
-                  <p className="tnum mt-0.5 text-[12.5px] font-bold text-slate-800">{c.v}</p>
-                </div>
-              ))}
-            </div>
+            {prestationMode ? (
+              <div className="grid grid-cols-2 gap-2 px-3.5 py-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4">
+                {[
+                  { l: "Marchés distincts", v: fmtInt(selectedMarkets.length) },
+                  { l: "CP cumulés (MDH)", v: fmtMDH(selected.cp) },
+                  { l: "CE cumulés (MDH)", v: fmtMDH(selected.ce) },
+                  { l: "Total CP + CE (MDH)", v: fmtMDH(selected.cp + selected.ce) },
+                  { l: "ENG CP (MDH)", v: fmtMDH(selected.eng) },
+                  { l: "ENG CE (MDH)", v: fmtMDH(selected.ceEngaged) },
+                  { l: "ENG total CP + CE (MDH)", v: fmtMDH(selected.eng + selected.ceEngaged) },
+                  { l: "ORD CP (MDH)", v: fmtMDH(selected.ord) },
+                ].map((item) => (
+                  <div key={item.l} className="rounded-lg bg-slate-50 px-2.5 py-2">
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wide text-slate-400">{item.l}</p>
+                    <p className="tnum mt-0.5 text-[12.5px] font-bold text-slate-800">{item.v}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 px-3.5 py-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8">
+                {[
+                  {
+                    l: isEngDim(dimensionId) ? "Exercices suivis" : "Engagements",
+                    v: fmtInt(selected.count),
+                  },
+                  ...(dimensionId !== "prestataire"
+                    ? [{ l: "Prestataires", v: fmtInt(selected.prestataires) }]
+                    : [{ l: "Exercices actifs", v: fmtInt(selected.perYear.length) }]),
+                  { l: "Crédits de paiement (MDH)", v: fmtMDH(selected.cp) },
+                  { l: "Engagé (MDH)", v: fmtMDH(selected.eng) },
+                  { l: "Ordonnancé (MDH)", v: fmtMDH(selected.ord) },
+                  { l: "Payé (MDH)", v: fmtMDH(selected.pay) },
+                  { l: "Crédits d'engagement (MDH)", v: fmtMDH(selected.ce) },
+                  { l: "CE engagés (MDH)", v: fmtMDH(selected.ceEngaged) },
+                ].map((item) => (
+                  <div key={item.l} className="rounded-lg bg-slate-50 px-2.5 py-2">
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wide text-slate-400">{item.l}</p>
+                    <p className="tnum mt-0.5 text-[12.5px] font-bold text-slate-800">{item.v}</p>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-3.5 py-2 text-[11.5px] text-slate-500">
-              <span className="flex items-center gap-1.5">
-                Taux d&apos;engagement <TauxBadge value={selected.tauxEng} />
-              </span>
-              <span className="flex items-center gap-1.5">
-                Taux d&apos;ordonnancement <TauxBadge value={selected.tauxOrd} />
-              </span>
-              <span className="flex items-center gap-1.5">
-                Taux de paiement / CP <TauxBadge value={selected.tauxPay} />
-              </span>
-              <span className="flex items-center gap-1.5">
-                Taux d'engagement CE <TauxBadge value={selected.tauxCeEngaged} />
-              </span>
+              {prestationMode ? (
+                <>
+                  <span className="flex items-center gap-1.5">Taux ENG CP <TauxBadge value={safeDiv(selected.eng, selected.cp)} /></span>
+                  <span className="flex items-center gap-1.5">Taux ENG CE <TauxBadge value={selected.tauxCeEngaged} /></span>
+                  <span className="flex items-center gap-1.5">Taux ENG CP + CE <TauxBadge value={safeDiv(selected.eng + selected.ceEngaged, selected.cp + selected.ce)} /></span>
+                  <span className="flex items-center gap-1.5">Taux ORD CP <TauxBadge value={safeDiv(selected.ord, selected.cp)} /></span>
+                </>
+              ) : (
+                <>
+                  <span className="flex items-center gap-1.5">Taux d&apos;engagement <TauxBadge value={selected.tauxEng} /></span>
+                  <span className="flex items-center gap-1.5">Taux d&apos;ordonnancement <TauxBadge value={selected.tauxOrd} /></span>
+                  <span className="flex items-center gap-1.5">Taux de paiement / CP <TauxBadge value={selected.tauxPay} /></span>
+                  <span className="flex items-center gap-1.5">Taux d'engagement CE <TauxBadge value={selected.tauxCeEngaged} /></span>
+                </>
+              )}
               <span className="flex items-center gap-1.5">
                 Part des crédits totaux
                 <span className="tnum font-semibold text-slate-700">{nf1.format(selected.part)} %</span>
@@ -665,6 +821,99 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
             </div>
           </section>
 
+          {prestationMode && (
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-3">
+                <div>
+                  <h3 className="text-[13px] font-semibold text-slate-800">
+                    Tous les marchés et engagements — {selected.label}
+                  </h3>
+                  <p className="mt-0.5 text-[10px] text-slate-500">
+                    Une ligne par numéro d'engagement, cumul des exercices 2020–2025 · montants en MDH.
+                  </p>
+                </div>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                  {fmtInt(selectedMarkets.length)} marchés / engagements
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1500px] border-collapse text-[9.5px] leading-tight">
+                  <thead className="bg-slate-50 text-slate-600">
+                    <tr className="border-b border-slate-200 text-[8.5px] uppercase tracking-wide">
+                      <th className="sticky left-0 z-10 bg-slate-100 px-2.5 py-2 text-left">N° engagement / marché</th>
+                      <th className="px-2 py-2 text-left">Année démarrage</th>
+                      <th className="px-2 py-2 text-left">Exercices</th>
+                      <th className="px-2 py-2 text-left">Programme / projet</th>
+                      <th className="px-2 py-2 text-left">Prestataire</th>
+                      <th className="px-2 py-2 text-left">Nature</th>
+                      <th className="px-2 py-2 text-right">CP</th>
+                      <th className="px-2 py-2 text-right">CE</th>
+                      <th className="px-2 py-2 text-right">CP + CE</th>
+                      <th className="px-2 py-2 text-right">ENG CP</th>
+                      <th className="px-2 py-2 text-right">ENG CE</th>
+                      <th className="px-2 py-2 text-right">ENG CP + CE</th>
+                      <th className="px-2 py-2 text-right">ORD CP</th>
+                      <th className="px-2 py-2 text-right">Taux ENG CP</th>
+                      <th className="px-2 py-2 text-right">Taux ENG CE</th>
+                      <th className="px-2 py-2 text-right">Taux ORD CP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedMarkets.map((market, index) => (
+                      <tr key={market.key} className={index % 2 ? "bg-slate-50/50" : "bg-white"}>
+                        <td className="sticky left-0 z-10 border-r border-slate-100 bg-inherit px-2.5 py-2 font-semibold text-slate-700">
+                          {market.engagement}
+                        </td>
+                        <td className="px-2 py-2 text-slate-600">{market.anneeDemarrage || "—"}</td>
+                        <td className="px-2 py-2 text-slate-600">{market.exercices.join(", ") || "—"}</td>
+                        <td className="px-2 py-2 text-slate-600">
+                          <span className="block max-w-[220px] truncate" title={`Programme ${market.programme} · ${market.projet} · ${market.rubrique}`}>
+                            {market.programme} · {market.projet}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2 text-slate-600"><span className="block max-w-[180px] truncate" title={market.prestataire}>{market.prestataire || "—"}</span></td>
+                        <td className="px-2 py-2 text-slate-600">{market.nature || "—"}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtMDH(market.cp)}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtMDH(market.ce)}</td>
+                        <td className="tnum px-2 py-2 text-right font-semibold text-slate-800">{fmtMDH(market.cp + market.ce)}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtMDH(market.engCP)}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtMDH(market.engCE)}</td>
+                        <td className="tnum px-2 py-2 text-right font-semibold text-emerald-800">{fmtMDH(market.engCP + market.engCE)}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtMDH(market.ordCP)}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtPct(safeDiv(market.engCP, market.cp))}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtPct(safeDiv(market.engCE, market.ce))}</td>
+                        <td className="tnum px-2 py-2 text-right">{fmtPct(safeDiv(market.ordCP, market.cp))}</td>
+                      </tr>
+                    ))}
+                    {selectedMarkets.length === 0 && (
+                      <tr><td colSpan={16} className="px-3 py-8 text-center text-slate-400">Aucun marché ou numéro d'engagement renseigné pour cette prestation.</td></tr>
+                    )}
+                  </tbody>
+                  <tfoot className="bg-emerald-50/90 font-bold text-slate-900">
+                    <tr className="border-t-2 border-emerald-200">
+                      <td className="sticky left-0 z-10 bg-emerald-50 px-2.5 py-2.5">TOTAL — {selected.label}</td>
+                      <td className="px-2 py-2.5">—</td>
+                      <td className="px-2 py-2.5">{years.join(", ")}</td>
+                      <td className="px-2 py-2.5" colSpan={3}>Tous les marchés de la prestation</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.cp, 0))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.ce, 0))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.cp + m.ce, 0))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.engCP, 0))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.engCE, 0))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.engCP + m.engCE, 0))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtMDH(selectedMarkets.reduce((s, m) => s + m.ordCP, 0))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(safeDiv(selected.eng, selected.cp))}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(selected.tauxCeEngaged)}</td>
+                      <td className="tnum px-2 py-2.5 text-right">{fmtPct(safeDiv(selected.ord, selected.cp))}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+              <div className="border-t border-slate-100 px-3.5 py-2 text-[10px] leading-relaxed text-slate-500">
+                Les montants CP, CE, engagements et ordonnancements sont cumulés sur les feuilles annuelles 2020–2025. Les engagements CE sont présentés séparément ; aucun ordonnancement CE n'est calculé.
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>
