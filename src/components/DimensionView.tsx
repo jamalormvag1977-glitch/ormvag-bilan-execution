@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { groupByDimension } from "@/lib/stats";
 import type { DimGroup, DimYearStat, FlatRow } from "@/lib/stats";
+import type { EngagementRow } from "@/lib/types";
 import { getDimension } from "@/lib/dimensions";
 import { fmtInt, fmtMAD, fmtMDH, fmtPct, safeDiv } from "@/lib/format";
 
@@ -276,7 +277,7 @@ function normalizePrestationFilterValue(value: unknown): string {
  * La rubrique budgétaire est obligatoire dans la clé : un même intitulé
  * dans deux rubriques différentes reste deux prestations distinctes.
  */
-function getPrestationGroupKey(row: FlatRow): string {
+function getPrestationGroupKey(row: EngagementRow): string {
   const title = String(row.objet ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
