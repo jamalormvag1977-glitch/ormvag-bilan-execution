@@ -271,6 +271,47 @@ function normalizePrestationFilterValue(value: unknown): string {
     .trim();
 }
 
+/**
+ * Clé métier de regroupement de l'analyse « par intitulé de prestation ».
+ * La rubrique budgétaire est obligatoire dans la clé : un même intitulé
+ * dans deux rubriques différentes reste deux prestations distinctes.
+ */
+function getPrestationGroupKey(row: FlatRow): string {
+  const title = String(row.objet ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("fr")
+    .replace(/[’‘`']/g, " ")
+    .replace(/\b(?:marche\s+(?:cadre|reconductible)|mc)\b/g, " ")
+    .replace(/\b(?:du|de la|de l)\s+perimetre(?:\s+du)?(?:\s+gharb)?\b.*$/u, " ")
+    .replace(/\b(?:au niveau du perimetre|dans le perimetre|sur le perimetre|au niveau de la zone|dans la zone|au niveau de la province|dans la province|au niveau de la commune|dans la commune)\b.*$/u, " ")
+    .replace(/\b(?:en|sur)\s+(?:\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+lots?\b/g, " ")
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:ha|hectares?|km|ml|m2)\b/g, " ")
+    .replace(/\b(?:lot|lots)\s*(?:n\s*[°o]?\s*)?\d+\b/g, " ")
+    .replace(/\bs\.?\s*p\.?\b/g, " station pompage ")
+    .replace(/\bstations?\s+de\s+pompage\b/g, " station pompage ")
+    .replace(/\bmoyen(?:ne)?\s+tension\b/g, " moyenne tension ")
+    .replace(/[.,;:()/_-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const ignored = new Set([
+    "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
+    "en", "et", "la", "le", "les", "lui", "ou", "par", "pour", "que",
+    "qui", "sur", "un", "une", "d", "l", "travaux", "travail",
+    "prestation", "prestations", "marche", "cadre", "reconductible",
+    "niveau", "usager", "usagers",
+  ]);
+  const tokens = title.split(" ")
+    .map((token) => token.length > 4 && token.endsWith("s") &&
+      !token.endsWith("us") && !token.endsWith("is") ? token.slice(0, -1) : token)
+    .filter((token) => token && !ignored.has(token))
+    .sort((a, b) => a.localeCompare(b, "fr"));
+
+  const rubric = String(row.rubrique ?? "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  return `${rubric || "SANS-RUBRIQUE"}::${tokens.join(" ")}`;
+}
+
 function getGroupRubriqueSummary(rows: FlatRow[]): string[] {
   const items = new Map<string, string>();
   for (const row of rows) {
@@ -551,7 +592,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
       rubriques.set(getRowRubriqueKey(row), getRowRubriqueLabel(row));
     }
     const prestations = dim
-      ? groupByDimension(rubriqueRows, dim.keyFn, dim.subFn, dim.labelFn)
+      ? groupByDimension(rubriqueRows, getPrestationGroupKey, dim.subFn, dim.labelFn)
           .sort((a, b) => a.label.localeCompare(b.label, "fr", { sensitivity: "base", numeric: true }))
           .map((group) => ({ key: group.key, label: group.label }))
       : [];
@@ -590,7 +631,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
       ) return false;
       if (prestationFilters.exercice && row.exercice !== prestationFilters.exercice) return false;
       if (prestationFilters.rubrique && getRowRubriqueKey(row) !== prestationFilters.rubrique) return false;
-      if (prestationFilters.prestation && dim.keyFn(row) !== prestationFilters.prestation) return false;
+      if (prestationFilters.prestation && getPrestationGroupKey(row) !== prestationFilters.prestation) return false;
       if (prestationFilters.prestataire && row.prestataire !== prestationFilters.prestataire) return false;
       if (prestationFilters.nature && row.nature !== prestationFilters.nature) return false;
       if (prestationFilters.programme && row.programme !== prestationFilters.programme) return false;
@@ -599,7 +640,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
     });
 
     return filteredRows.length
-      ? groupByDimension(filteredRows, dim.keyFn, dim.subFn, dim.labelFn)
+      ? groupByDimension(filteredRows, getPrestationGroupKey, dim.subFn, dim.labelFn)
       : [];
   }, [groups, prestationMode, dim, search, prestationFilters]);
 
