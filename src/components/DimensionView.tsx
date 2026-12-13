@@ -190,10 +190,7 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
       .toLocaleUpperCase("fr")
       .replace(/\s+/g, " ")
       .trim();
-    const isNonEngagedLine =
-      !normalizedNumber ||
-      String(row.nature ?? "").toLocaleUpperCase("fr").includes("NON ENGAGE") ||
-      normalizedNumber === normalizedTitle;
+    const isNonEngagedLine = !normalizedNumber || normalizedNumber === normalizedTitle;
     const fallback = [
       row.exercice, row.programme, row.projets, row.prestataire, row.nature,
       row.anneeDemarrage, row.objet, engagement,
