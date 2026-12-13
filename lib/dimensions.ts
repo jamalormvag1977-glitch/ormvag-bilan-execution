@@ -1,4 +1,4 @@
-import type { EngagementRow } from "./types";
+import type { EngagementRow } from "../src/lib/types";
 
 export interface DimensionDef {
   /** Identifiant de l'onglet : activeTab = `dim:${id}` */
