@@ -17,15 +17,39 @@ export interface DimensionDef {
   subFn?: (r: EngagementRow) => string;
 }
 
-/** Regroupe les variantes typographiques sans fusionner des intitulés différents. */
+/**
+ * Clé de regroupement des prestations :
+ * - neutralise accents, ponctuation et mots grammaticaux ;
+ * - ignore l'ordre des mots (ex. « contrôle et recensement ») ;
+ * - ignore les précisions géographiques ajoutées en fin d'intitulé
+ *   (ex. « au niveau du périmètre du Gharb »).
+ * Le libellé original reste affiché dans le tableau.
+ */
 function normalizeDesignation(value: string): string {
-  return String(value ?? "")
+  const normalized = String(value ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("fr")
-    .replace(/[’‘`]/g, "'")
+    .replace(/[’‘`']/g, " ")
+    .replace(/[.,;:()/_-]/g, " ")
+    .replace(
+      /\b(?:au niveau du perimetre|dans le perimetre|sur le perimetre|au niveau de la zone|dans la zone|au niveau de la province|dans la province|au niveau de la commune|dans la commune)\b.*$/u,
+      " "
+    )
     .replace(/\s+/g, " ")
     .trim();
+
+  const stopWords = new Set([
+    "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
+    "en", "et", "la", "le", "les", "lui", "ou", "par", "pour", "que",
+    "qui", "sur", "un", "une", "d", "l",
+  ]);
+
+  return normalized
+    .split(" ")
+    .filter((token) => token && !stopWords.has(token))
+    .sort((a, b) => a.localeCompare(b, "fr"))
+    .join(" ");
 }
 
 export const DIMENSIONS: DimensionDef[] = [
