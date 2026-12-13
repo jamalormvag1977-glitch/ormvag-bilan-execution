@@ -17,7 +17,7 @@ import { getDimension } from "@/lib/dimensions";
 import { fmtInt, fmtMAD, fmtMDH, fmtPct, safeDiv } from "@/lib/format";
 
 type Metric = "cp" | "eng" | "ord" | "pay" | "ce" | "ceEngaged";
-type SortMode = "cp" | "total" | "pay" | "count" | "alpha";
+type SortMode = "oldest" | "cp" | "total" | "pay" | "count" | "alpha";
 
 const METRICS: { id: Metric; label: string; short: string }[] = [
   { id: "cp", label: "Crédits de paiement", short: "CP" },
@@ -29,6 +29,7 @@ const METRICS: { id: Metric; label: string; short: string }[] = [
 ];
 
 const SORTS: { id: SortMode; label: string }[] = [
+  { id: "oldest", label: "Année de démarrage (ancienne → récente)" },
   { id: "total", label: "Total CP + CE" },
   { id: "cp", label: "Crédits de paiement" },
   { id: "pay", label: "Paiements" },
@@ -437,7 +438,7 @@ interface DimensionViewProps {
 export default function DimensionView({ dimensionId, groups, years }: DimensionViewProps) {
   const dim = getDimension(dimensionId);
   const [metric, setMetric] = useState<Metric>("cp");
-  const [sortMode, setSortMode] = useState<SortMode>(dimensionId === "designation" ? "total" : "cp");
+  const [sortMode, setSortMode] = useState<SortMode>(dimensionId === "designation" ? "oldest" : "cp");
   const [search, setSearch] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [detailFilters, setDetailFilters] = useState<PrestationDetailFilters>(EMPTY_PRESTATION_FILTERS);
@@ -520,6 +521,23 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
   const sortedGroups = useMemo(() => {
     const arr = [...analysisGroups];
     switch (sortMode) {
+      case "oldest": {
+        // Classe les intitulés selon la première année de démarrage connue.
+        // Si elle manque pour une ligne, l'exercice de première apparition sert de repli.
+        const oldestYear = (group: DimGroup) => Math.min(
+          ...group.rows.map((row) => {
+            const startYear = Number.parseInt(String(row.anneeDemarrage ?? "").trim(), 10);
+            if (Number.isFinite(startYear) && startYear >= 1900 && startYear <= 2100) return startYear;
+            const exerciseYear = Number.parseInt(String(row.exercice ?? "").trim(), 10);
+            return Number.isFinite(exerciseYear) ? exerciseYear : 9999;
+          }),
+          9999
+        );
+        return arr.sort((a, b) =>
+          oldestYear(a) - oldestYear(b) ||
+          a.label.localeCompare(b.label, "fr", { sensitivity: "base", numeric: true })
+        );
+      }
       case "total":
         return arr.sort((a, b) => (b.cp + b.ce) - (a.cp + a.ce));
       case "pay":
