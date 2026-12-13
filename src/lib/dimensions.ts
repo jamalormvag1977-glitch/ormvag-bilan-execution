@@ -28,6 +28,24 @@ export interface DimensionDef {
  * Les familles techniques explicites passent avant la normalisation générale.
  * Le libellé original reste affiché dans le tableau.
  */
+function normalizeRubrique(value: string): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleUpperCase("fr")
+    .replace(/[^A-Z0-9]/g, "");
+}
+
+/**
+ * Une prestation est identifiée à l'intérieur de sa rubrique.
+ * Cela évite de fusionner deux prestations de même intitulé relevant
+ * de rubriques budgétaires différentes.
+ */
+function getPrestationKey(r: EngagementRow): string {
+  const rubrique = normalizeRubrique(r.rubrique) || "SANS-RUBRIQUE";
+  return `${rubrique}::${normalizeDesignation(r.objet)}`;
+}
+
 function normalizeDesignation(value: string): string {
   const normalized = String(value ?? "")
     .normalize("NFD")
@@ -166,7 +184,7 @@ export const DIMENSIONS: DimensionDef[] = [
     label: "Intitulé de prestation",
     plural: "intitulés de prestation",
     tabLabel: "Par intitulé de prestation",
-    keyFn: (r) => normalizeDesignation(r.objet),
+    keyFn: getPrestationKey,
     labelFn: (r) => r.objet,
   },
   {
