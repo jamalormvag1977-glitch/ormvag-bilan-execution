@@ -212,7 +212,6 @@ const EMPTY_PRESTATION_FILTERS: PrestationDetailFilters = {
   search: "",
   exercice: "",
   rubrique: "",
-  prestation: "",
   prestataire: "",
   nature: "",
   programme: "",
@@ -294,6 +293,50 @@ function countDistinctMarkets(rows: FlatRow[]): number {
     if (number) numbers.add(number);
   }
   return numbers.size;
+}
+
+function getMarketChronology(
+  market: Pick<PrestationMarketDetail, "engagement" | "anneeDemarrage">
+): { year: number; sequence: number } {
+  const number = String(market.engagement ?? "").trim();
+  const embeddedYear = number.match(/(?:19|20|21)\\d{2}/);
+  const fallbackYear = String(market.anneeDemarrage ?? "").match(/(?:19|20|21)\\d{2}/);
+  const year = embeddedYear
+    ? Number(embeddedYear[0])
+    : fallbackYear
+      ? Number(fallbackYear[0])
+      : Number.POSITIVE_INFINITY;
+
+  let sequence = Number.POSITIVE_INFINITY;
+  if (embeddedYear && embeddedYear.index !== undefined) {
+    const beforeYear = number.slice(0, embeddedYear.index);
+    const afterYear = number.slice(embeddedYear.index + embeddedYear[0].length);
+    const beforeNumbers = beforeYear.match(/\\d+/g);
+    const afterNumbers = afterYear.match(/\\d+/g);
+    const sequenceText = beforeNumbers?.[beforeNumbers.length - 1] ?? afterNumbers?.[0];
+    if (sequenceText) sequence = Number(sequenceText);
+  } else {
+    const firstNumber = number.match(/\\d+/);
+    if (firstNumber) sequence = Number(firstNumber[0]);
+  }
+
+  return { year, sequence };
+}
+
+function compareMarketsOldestFirst(
+  a: PrestationMarketDetail,
+  b: PrestationMarketDetail
+): number {
+  const left = getMarketChronology(a);
+  const right = getMarketChronology(b);
+  if (left.year !== right.year) return left.year < right.year ? -1 : 1;
+  if (left.sequence !== right.sequence) {
+    return left.sequence < right.sequence ? -1 : 1;
+  }
+  return a.engagement.localeCompare(b.engagement, "fr", {
+    numeric: true,
+    sensitivity: "base",
+  });
 }
 
 function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
@@ -378,9 +421,9 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
       exercices: [...yearSet].sort((a, b) => a.localeCompare(b, "fr", { numeric: true })),
       perYear: [...yearMap.values()].sort((a, b) => a.year.localeCompare(b.year, "fr", { numeric: true })),
     }))
-    .sort((a, b) =>
-      a.engagement.localeCompare(b.engagement, "fr", { numeric: true, sensitivity: "base" })
-    );
+    // Dans chaque prestation, afficher les marchés du plus ancien au plus récent.
+    // L'année intégrée au N° de marché prime sur l'ordre des lignes Excel.
+    .sort(compareMarketsOldestFirst);
 }
 
 function sumYearStats(groups: DimGroup[], year: string): DimYearStat {
