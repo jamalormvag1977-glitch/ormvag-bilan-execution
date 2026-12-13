@@ -250,6 +250,19 @@ function getGroupRubriqueSummary(rows: FlatRow[]): string[] {
   );
 }
 
+function countDistinctMarkets(rows: FlatRow[]): number {
+  const numbers = new Set<string>();
+  for (const row of rows) {
+    if (!String(row.nature ?? "").toLocaleUpperCase("fr").includes("MARCHE")) continue;
+    const number = String(row.numEngagement ?? "").trim()
+      .toLocaleUpperCase("fr")
+      .replace(/\\s+/g, " ")
+      .replace(/(^|[\\/-])0+(\\d)/g, "$1$2");
+    if (number) numbers.add(number);
+  }
+  return numbers.size;
+}
+
 function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
   const map = new Map<string, PrestationMarketDetail & { yearSet: Set<string> }>();
   for (const row of rows) {
@@ -860,7 +873,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                 Réinitialiser les filtres
               </button>
               <span className="ml-auto self-center text-[10px] text-slate-500">
-                {fmtInt(shownGroups.length)} prestations · {fmtInt(analysisGroups.reduce((sum, group) => sum + aggregatePrestationMarkets(group.rows).length, 0))} marchés
+                {fmtInt(shownGroups.length)} prestations · {fmtInt(countDistinctMarkets(analysisGroups.flatMap((group) => group.rows)))} marchés
               </span>
             </div>
           </div>
@@ -934,7 +947,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                         })()}
                       </td>
                       <td className="tnum border-r border-slate-100 px-2 py-2 text-center align-top font-semibold text-slate-700">
-                        {fmtInt(aggregatePrestationMarkets(group.rows).length)}
+                        {fmtInt(countDistinctMarkets(group.rows))}
                       </td>
                     </>
                   )}
@@ -971,7 +984,17 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
             </tbody>
             <tfoot className="bg-emerald-50/90">
               <tr className="border-t-2 border-emerald-200 font-bold text-slate-900">
-                <td className="sticky left-0 z-10 bg-emerald-50 px-2.5 py-2.5">{search.trim() ? "TOTAL FILTRÉ" : "TOTAL GÉNÉRAL"}</td>
+                <td className="sticky left-0 z-10 bg-emerald-50 px-2.5 py-2.5">
+                  {search.trim() || Object.values(prestationFilters).some(Boolean) ? "TOTAL FILTRÉ" : "TOTAL GÉNÉRAL"}
+                </td>
+                {prestationMode && (
+                  <>
+                    <td className="px-2 py-2.5 text-[9px] text-slate-500">Rubriques des prestations affichées</td>
+                    <td className="tnum px-2 py-2.5 text-center">
+                      {fmtInt(countDistinctMarkets(shownGroups.flatMap((group) => group.rows)))}
+                    </td>
+                  </>
+                )}
                 <td className="border-r border-emerald-100 px-1.5 py-2.5 align-top">
                   {prestationMode ? <PrestationYearMetricLabels /> : <YearMetricLabels />}
                 </td>
@@ -982,14 +1005,6 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                       : <YearMetricsCell stat={sumYearStats(shownGroups, year)} />}
                   </td>
                 ))}
-                {prestationMode && (
-                  <>
-                    <td className="px-2 py-2.5 text-[9px] text-slate-500">Rubriques des prestations affichées</td>
-                    <td className="tnum px-2 py-2.5 text-center">
-                      {fmtInt(aggregatePrestationMarkets(shownGroups.flatMap((group) => group.rows)).length)}
-                    </td>
-                  </>
-                )}
                 <td className="tnum px-2 py-2.5 text-right">{nf1.format(shownGroups.reduce((total, group) => total + group.part, 0))} %</td>
               </tr>
             </tfoot>
