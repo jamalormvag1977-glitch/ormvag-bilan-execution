@@ -51,77 +51,13 @@ function normalizeDesignation(value: string): string {
     .replace(/\s+/g, " ")
     .trim();
 
-  // Familles que les données ORMVAG montrent comme récurrentes.
-  // Les variantes sont regroupées même si le texte complet diffère.
-  // Distribution de l’eau d’irrigation : les mentions « aux usagers »,
-  // le périmètre géographique et « marché cadre » ne définissent pas
-  // une prestation différente ; les marchés successifs restent dans la même famille.
-  if (/\bdistribution\b/.test(normalized) && /\beau\b/.test(normalized) && /\birrigation\b/.test(normalized)) return "famille:distribution-eau-irrigation";
-  if (/\bgarniss\w*\b/.test(normalized)) return "famille:garnissage";
-  if (/\bmoyen(?:ne)?\s+tension\b/.test(normalized)) return "famille:moyenne-tension";
-  if (/\bbasse\s+tension\b/.test(normalized)) return "famille:basse-tension";
-  if (/\bpompage\s+priv\w*\b/.test(normalized)) return "famille:pompage-prive";
-
-  if (
-    /\bautomates?\b/.test(normalized) &&
-    /\bvariateurs?\b/.test(normalized) &&
-    /\b(?:demarreurs?|superviseurs?)\b/.test(normalized)
-  ) return "famille:automates-variateurs-stations-pompage";
-
-  if (/\bamiante\s+ciment\b/.test(normalized) && /\bpehd\b/.test(normalized)) {
-    return /\bassistance\s+technique\b/.test(normalized)
-      ? "famille:assistance-remplacement-conduites-amiante-pehd"
-      : "famille:remplacement-conduites-amiante-pehd";
-  }
-
-  if (/\bplantation\b/.test(normalized) && /\barbres?\s+fruitiers?\b/.test(normalized)) {
-    return /\bassistance\s+technique\b/.test(normalized)
-      ? "famille:assistance-plantation-arbres-fruitiers"
-      : "famille:plantation-arbres-fruitiers";
-  }
-
-  if (/\bcurage\b/.test(normalized) && /\bcanaux?\b/.test(normalized)) {
-    return "famille:curage-canaux";
-  }
-  if (/\bcurage\b/.test(normalized) && /\breseaux?\b/.test(normalized)) {
-    return "famille:curage-reseaux";
-  }
-  if (
-    /\bhydromecaniques?\b/.test(normalized) &&
-    /\bconduites?\b/.test(normalized) &&
-    /\bpompage\b/.test(normalized)
-  ) return "famille:equipements-hydromecaniques-conduites-pompage";
-  if (/\bentretien\b/.test(normalized) && /\bbatiments?\b/.test(normalized)) {
-    return "famille:entretien-batiments";
-  }
-  if (/\bmaintenance\b/.test(normalized) && /\bdebitmetres?\b/.test(normalized)) {
-    return "famille:maintenance-debitmetres";
-  }
-  if (
-    /\b(?:acquisition|achat|fourniture|installation)\b/.test(normalized) &&
-    /\bdebitmetres?\b/.test(normalized)
-  ) return "famille:fourniture-debitmetres";
-  if (
-    /\bgroupes?\s+(?:moto|mono)pompes?\b/.test(normalized) &&
-    /\b(?:fourniture|installation|essai)\b/.test(normalized)
-  ) return "famille:fourniture-groupes-motopompes";
-  if (
-    /\bmoteurs?\s+electriques?\b/.test(normalized) &&
-    /\bpompage\b/.test(normalized)
-  ) return "famille:moteurs-electriques-stations-pompage";
-  if (
-    /\bmaintenance\b/.test(normalized) &&
-    /\bmecanique\b/.test(normalized) &&
-    /\bpompes?\b/.test(normalized)
-  ) return "famille:maintenance-mecanique-pompes";
-
   // Normalisation générale : accents, singulier/pluriel, ordre des mots,
   // abréviations et mentions administratives ne créent pas de nouvelles lignes.
   const stopWords = new Set([
     "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
     "en", "et", "la", "le", "les", "lui", "ou", "par", "pour", "que",
     "qui", "sur", "un", "une", "d", "l", "travaux", "travail", "prestation",
-    "prestations", "marche", "cadre", "reconductible", "niveau",
+    "prestations", "marche", "cadre", "reconductible", "niveau", "usager", "usagers",
   ]);
   const irregulars: Record<string, string> = {
     canaux: "canal",
