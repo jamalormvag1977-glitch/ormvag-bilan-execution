@@ -141,10 +141,12 @@ export interface DimGroup {
 export function groupByDimension(
   flat: FlatRow[],
   keyFn: (r: EngagementRow) => string,
-  subFn?: (r: EngagementRow) => string
+  subFn?: (r: EngagementRow) => string,
+  labelFn?: (r: EngagementRow) => string
 ): DimGroup[] {
   interface Acc {
     key: string;
+    labelMap: Map<string, number>;
     subMap: Map<string, number>;
     presSet: Set<string>;
     yearMap: Map<string, DimYearStat>;
@@ -167,6 +169,7 @@ export function groupByDimension(
     if (!a) {
       a = {
         key,
+        labelMap: new Map(),
         subMap: new Map(),
         presSet: new Set(),
         yearMap: new Map(),
@@ -182,6 +185,8 @@ export function groupByDimension(
       };
       map.set(key, a);
     }
+    const displayLabel = (labelFn?.(r) || raw || key).trim() || key;
+    a.labelMap.set(displayLabel, (a.labelMap.get(displayLabel) ?? 0) + 1);
     a.count += 1;
     a.cp += r.cpTotal ?? 0;
     a.eng += r.engTotal ?? 0;
@@ -216,6 +221,7 @@ export function groupByDimension(
 
   const groups: DimGroup[] = [...map.values()].map((a) => {
     const perYear = [...a.yearMap.values()].sort((x, z) => x.year.localeCompare(z.year));
+    const label = [...a.labelMap.entries()].sort((x, z) => z[1] - x[1])[0]?.[0] ?? a.key;
     const sublabel = [...a.subMap.entries()].sort((x, z) => z[1] - x[1])[0]?.[0] ?? null;
     const rows = [...a.rows].sort(
       (x, z) =>
@@ -224,7 +230,7 @@ export function groupByDimension(
     );
     return {
       key: a.key,
-      label: a.key,
+      label,
       sublabel,
       rows,
       perYear,
