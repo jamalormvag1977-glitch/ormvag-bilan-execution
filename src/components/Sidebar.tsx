@@ -89,6 +89,13 @@ function DimIcon({ id }: { id: string }) {
           <circle cx="7.5" cy="7.5" r="1.2" />
         </svg>
       );
+    case "designation":
+      return (
+        <svg {...p}>
+          <path d="M4 4h7l9 9-7 7-9-9V4z" />
+          <circle cx="8" cy="8" r="1.2" />
+        </svg>
+      );
     case "numEngagement":
       return (
         <svg {...p}>
