@@ -38,7 +38,7 @@ export default function Page() {
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<string>("synthese");
   const [advancedModule, setAdvancedModule] = useState<string>("performance");
-  const [filters, setFilters] = useState<FiltersState>({ search: "", programme: "", entite: "", nature: "", projet: "", rubrique: "" });
+  const [filters, setFilters] = useState<FiltersState>({ search: "", programme: "", entite: "", nature: "", projet: "", rubrique: "", prestation: "" });
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
@@ -175,6 +175,7 @@ export default function Page() {
       if (filters.nature && r.nature !== filters.nature) return false;
       if (filters.projet && r.projets !== filters.projet) return false;
       if (filters.rubrique && r.rubrique !== filters.rubrique) return false;
+      if (filters.prestation && r.objet !== filters.prestation) return false;
       if (q) {
         const hay = [
           r.numEngagement, r.prestataire, r.objet, r.intituleRubrique,
@@ -190,11 +191,45 @@ export default function Page() {
 
   const agg = useMemo(() => aggregate(filteredRows), [filteredRows]);
 
-  const programmes = useMemo(() => uniqueSorted(yearRows, (r) => r.programme), [yearRows]);
+  // Filtres hiérarchiques : chaque liste dépend uniquement de ses parents.
+  // Entité et nature restent des filtres transversaux qui peuvent restreindre l'arborescence.
+  const hierarchyBaseRows = useMemo(
+    () => yearRows.filter((r) =>
+      (!filters.entite || r.entite === filters.entite) &&
+      (!filters.nature || r.nature === filters.nature)
+    ),
+    [yearRows, filters.entite, filters.nature]
+  );
+  const programmes = useMemo(
+    () => uniqueSorted(hierarchyBaseRows, (r) => r.programme),
+    [hierarchyBaseRows]
+  );
+  const projectRows = useMemo(
+    () => hierarchyBaseRows.filter((r) => !filters.programme || r.programme === filters.programme),
+    [hierarchyBaseRows, filters.programme]
+  );
+  const projets = useMemo(
+    () => uniqueSorted(projectRows, (r) => r.projets),
+    [projectRows]
+  );
+  const rubriqueRows = useMemo(
+    () => projectRows.filter((r) => !filters.projet || r.projets === filters.projet),
+    [projectRows, filters.projet]
+  );
+  const rubriques = useMemo(
+    () => uniqueSorted(rubriqueRows, (r) => r.rubrique),
+    [rubriqueRows]
+  );
+  const prestationRows = useMemo(
+    () => rubriqueRows.filter((r) => !filters.rubrique || r.rubrique === filters.rubrique),
+    [rubriqueRows, filters.rubrique]
+  );
+  const prestations = useMemo(
+    () => uniqueSorted(prestationRows, (r) => r.objet),
+    [prestationRows]
+  );
   const entites = useMemo(() => uniqueSorted(yearRows, (r) => r.entite), [yearRows]);
   const natures = useMemo(() => uniqueSorted(yearRows, (r) => r.nature), [yearRows]);
-  const projets = useMemo(() => uniqueSorted(yearRows, (r) => r.projets), [yearRows]);
-  const rubriques = useMemo(() => uniqueSorted(yearRows, (r) => r.rubrique), [yearRows]);
 
   /* Export CSV */
   const exportCsv = useCallback(() => {
@@ -560,12 +595,12 @@ export default function Page() {
         advancedModule={advancedModule}
         onSelect={(t) => {
           setActiveTab(t);
-          setFilters({ search: "", programme: "", entite: "", nature: "", projet: "", rubrique: "" });
+          setFilters({ search: "", programme: "", entite: "", nature: "", projet: "", rubrique: "", prestation: "" });
         }}
         onAdvancedSelect={(module) => {
           setAdvancedModule(module);
           setActiveTab("advanced");
-          setFilters({ search: "", programme: "", entite: "", nature: "", projet: "", rubrique: "" });
+          setFilters({ search: "", programme: "", entite: "", nature: "", projet: "", rubrique: "", prestation: "" });
         }}
         onFileChosen={(f) => void handleFile(f)}
         onReset={resetData}
@@ -715,6 +750,7 @@ export default function Page() {
                 natures={natures}
                 projets={projets}
                 rubriques={rubriques}
+                prestations={prestations}
                 resultCount={filteredRows.length}
                 totalCount={yearRows.length}
               />
