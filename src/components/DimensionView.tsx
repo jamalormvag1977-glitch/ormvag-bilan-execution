@@ -182,16 +182,28 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
   for (const row of rows) {
     const engagement = String(row.numEngagement ?? "").trim();
     const normalizedNumber = engagement.toLocaleUpperCase("fr").replace(/\s+/g, " ");
+    const normalizedTitle = String(row.objet ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleUpperCase("fr")
+      .replace(/\s+/g, " ")
+      .trim();
+    const isNonEngagedLine =
+      !normalizedNumber ||
+      String(row.nature ?? "").toLocaleUpperCase("fr").includes("NON ENGAGE") ||
+      normalizedNumber === normalizedTitle;
     const fallback = [
       row.exercice, row.programme, row.projets, row.prestataire, row.nature,
-      row.anneeDemarrage, row.objet,
+      row.anneeDemarrage, row.objet, engagement,
     ].map((value) => String(value ?? "").trim().toLocaleLowerCase("fr")).join("|");
-    const key = normalizedNumber ? "eng:" + normalizedNumber : "sans-numero:" + fallback;
+    const key = isNonEngagedLine ? "sans-numero:" + fallback : "eng:" + normalizedNumber;
     let market = map.get(key);
     if (!market) {
       market = {
         key,
-        engagement: engagement || "Non renseigné",
+        engagement: isNonEngagedLine
+          ? (engagement || "Non engagé") + " — " + row.exercice
+          : engagement,
         programme: "",
         projet: "",
         rubrique: "",
@@ -286,7 +298,7 @@ interface DimensionViewProps {
 export default function DimensionView({ dimensionId, groups, years }: DimensionViewProps) {
   const dim = getDimension(dimensionId);
   const [metric, setMetric] = useState<Metric>("cp");
-  const [sortMode, setSortMode] = useState<SortMode>("cp");
+  const [sortMode, setSortMode] = useState<SortMode>(dimensionId === "designation" ? "total" : "cp");
   const [search, setSearch] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
