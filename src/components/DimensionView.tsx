@@ -162,6 +162,14 @@ function PrestationYearMetricsCell({ stat }: { stat?: DimYearStat }) {
   );
 }
 
+interface PrestationMarketYearDetail {
+  year: string;
+  cp: number;
+  ce: number;
+  engagement: number;
+  ord: number;
+}
+
 interface PrestationMarketDetail {
   key: string;
   engagement: string;
@@ -173,6 +181,7 @@ interface PrestationMarketDetail {
   nature: string;
   anneeDemarrage: string;
   exercices: string[];
+  perYear: PrestationMarketYearDetail[];
   cp: number;
   ce: number;
   ceOpen: number;
@@ -180,6 +189,13 @@ interface PrestationMarketDetail {
   engCE: number;
   ordCP: number;
 }
+
+const PRESTATION_INDICATORS = [
+  { id: "cp", label: "CP" },
+  { id: "ce", label: "CE" },
+  { id: "engagement", label: "ENGAGEMENT" },
+  { id: "ord", label: "ORD" },
+] as const;
 
 type PrestationDetailFilters = {
   search: string;
@@ -264,7 +280,10 @@ function countDistinctMarkets(rows: FlatRow[]): number {
 }
 
 function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
-  const map = new Map<string, PrestationMarketDetail & { yearSet: Set<string> }>();
+  const map = new Map<string, PrestationMarketDetail & {
+    yearSet: Set<string>;
+    yearMap: Map<string, PrestationMarketYearDetail>;
+  }>();
   for (const row of rows) {
     const engagement = String(row.numEngagement ?? "").trim();
     const normalizedNumber = engagement
@@ -298,7 +317,9 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
         nature: "",
         anneeDemarrage: "",
         exercices: [],
+        perYear: [],
         yearSet: new Set<string>(),
+        yearMap: new Map<string, PrestationMarketYearDetail>(),
         cp: 0,
         ce: 0,
         ceOpen: 0,
@@ -308,7 +329,18 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
       };
       map.set(key, market);
     }
-    if (row.exercice) market.yearSet.add(row.exercice);
+    if (row.exercice) {
+      market.yearSet.add(row.exercice);
+      let annual = market.yearMap.get(row.exercice);
+      if (!annual) {
+        annual = { year: row.exercice, cp: 0, ce: 0, engagement: 0, ord: 0 };
+        market.yearMap.set(row.exercice, annual);
+      }
+      annual.cp += row.cpTotal ?? 0;
+      annual.ce += row.ceTotal ?? 0;
+      annual.engagement += (row.engTotal ?? 0) + (row.credEngages ?? 0);
+      annual.ord += row.ordonTotal ?? 0;
+    }
     market.programme ||= row.programme || "";
     market.projet ||= row.projets || "";
     market.rubriqueCode ||= row.rubrique || "";
@@ -324,7 +356,11 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
     market.ordCP += row.ordonTotal ?? 0;
   }
   return [...map.values()]
-    .map(({ yearSet, ...market }) => ({ ...market, exercices: [...yearSet].sort() }))
+    .map(({ yearSet, yearMap, ...market }) => ({
+      ...market,
+      exercices: [...yearSet].sort((a, b) => a.localeCompare(b, "fr", { numeric: true })),
+      perYear: [...yearMap.values()].sort((a, b) => a.year.localeCompare(b.year, "fr", { numeric: true })),
+    }))
     .sort((a, b) =>
       a.engagement.localeCompare(b.engagement, "fr", { numeric: true, sensitivity: "base" })
     );
@@ -885,141 +921,240 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
             </div>
           </div>
         )}
-        <div className="w-full overflow-x-auto">
-          <table
-            className="w-full table-fixed border-collapse text-[10px] leading-tight"
-            style={{ minWidth: prestationMode ? "1860px" : "1180px" }}
-          >
-            <colgroup>
-              <col style={{ width: prestationMode ? "360px" : "185px" }} />
-              {prestationMode && <col style={{ width: "270px" }} />}
-              {prestationMode && <col style={{ width: "78px" }} />}
-              <col style={{ width: prestationMode ? "84px" : "66px" }} />
-              {years.map((year) => <col key={year} style={{ width: prestationMode ? "160px" : "145px" }} />)}
-              <col style={{ width: "68px" }} />
-            </colgroup>
-            <thead className="bg-slate-50/95">
-              <tr className="border-b border-slate-200">
-                <th className="sticky left-0 z-20 bg-slate-100 px-2.5 py-2 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">
-                  {prestationMode ? "Intitulé de prestation" : dim.label}
-                </th>
-                {prestationMode && (
-                  <>
-                    <th className="px-2 py-2 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">Rubrique</th>
-                    <th className="px-2 py-2 text-center text-[9px] font-semibold uppercase tracking-wide text-slate-600">N° marchés</th>
-                  </>
-                )}
-                <th className="px-1.5 py-2 text-left text-[8px] font-semibold uppercase tracking-wide text-slate-600">Indicateurs</th>
-                {years.map((year, index) => (
-                  <th
-                    key={year}
-                    className={`px-1.5 py-2 text-center text-[11px] font-bold text-slate-700 ${index % 2 ? "bg-slate-100" : "bg-emerald-50/70"}`}
-                  >
-                    {year}
+        {prestationMode ? (
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[1320px] border-collapse text-[10px] leading-tight">
+              <colgroup>
+                <col style={{ width: "370px" }} />
+                <col style={{ width: "125px" }} />
+                <col style={{ width: "190px" }} />
+                {years.map((year) => <col key={year} style={{ width: "135px" }} />)}
+              </colgroup>
+              <thead className="bg-slate-50/95">
+                <tr className="border-b border-slate-200">
+                  <th className="sticky left-0 z-20 bg-slate-100 px-3 py-2.5 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                    Intitulé de prestation
                   </th>
-                ))}
-                <th className="px-2 py-2 text-right text-[9px] font-semibold uppercase tracking-wide text-slate-600">
-                  Part CP
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shownGroups.map((group, rowIndex) => (
-                <tr
-                  key={group.key}
-                  onClick={() => setSelectedKey(group.key)}
-                  className={`cursor-pointer border-b border-slate-100 transition ${selected?.key === group.key ? "bg-emerald-50/70" : rowIndex % 2 ? "bg-slate-50/40 hover:bg-emerald-50/40" : "bg-white hover:bg-emerald-50/40"}`}
-                >
-                  <td className="sticky left-0 z-10 border-r border-slate-100 bg-inherit px-2.5 py-2 align-top">
-                    <div className="font-semibold text-slate-700">{renderGroupLabel(group)}</div>
-                    {group.sublabel && dimensionId === "rubrique" && (
-                      <div className="mt-0.5 truncate text-[9px] text-slate-400" title={group.sublabel}>{group.sublabel}</div>
-                    )}
-                  </td>
-                  {prestationMode && (
-                    <>
-                      <td className="border-r border-slate-100 px-2 py-2 align-top text-[9px] text-slate-600">
-                        {(() => {
-                          const rubriques = getGroupRubriqueSummary(group.rows);
-                          return (
-                            <div className="max-w-[250px]" title={rubriques.join(" | ") || "Rubrique non renseignée"}>
-                              {rubriques.length ? (
-                                <>
-                                  <span className="block truncate font-semibold text-slate-700">{rubriques[0]}</span>
-                                  {rubriques.length > 1 && <span className="mt-0.5 block text-[8px] text-slate-400">+ {rubriques.length - 1} autre(s) rubrique(s)</span>}
-                                </>
-                              ) : <span className="text-slate-400">Non renseignée</span>}
-                            </div>
-                          );
-                        })()}
-                      </td>
-                      <td className="tnum border-r border-slate-100 px-2 py-2 text-center align-top font-semibold text-slate-700">
-                        {fmtInt(countDistinctMarkets(group.rows))}
-                      </td>
-                    </>
-                  )}
-                  <td className="border-r border-slate-100 px-1.5 py-2 align-top">
-                    {prestationMode ? <PrestationYearMetricLabels /> : <YearMetricLabels />}
-                  </td>
+                  <th className="px-2 py-2.5 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                    Indicateurs
+                  </th>
+                  <th className="px-2 py-2.5 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                    N° marché
+                  </th>
                   {years.map((year, index) => (
-                    <td
+                    <th
                       key={year}
-                      className={`border-l border-slate-100 px-2.5 py-2 align-top ${index % 2 ? "bg-slate-50/50" : "bg-white"}`}
+                      className={`px-2 py-2.5 text-center text-[11px] font-bold text-slate-700 ${index % 2 ? "bg-slate-100" : "bg-emerald-50/70"}`}
                     >
-                      {prestationMode
-                        ? <PrestationYearMetricsCell stat={group.perYear.find((item) => item.year === year)} />
-                        : <YearMetricsCell stat={group.perYear.find((item) => item.year === year)} />}
+                      {year}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shownGroups.flatMap((group, groupIndex) => {
+                  const markets = aggregatePrestationMarkets(group.rows);
+                  const rubriques = getGroupRubriqueSummary(group.rows);
+                  const groupRowSpan = markets.length * PRESTATION_INDICATORS.length;
+
+                  return markets.flatMap((market, marketIndex) => {
+                    const annualStats = new Map(market.perYear.map((stat) => [stat.year, stat]));
+                    return PRESTATION_INDICATORS.map((indicator, indicatorIndex) => {
+                      const firstGroupRow = marketIndex === 0 && indicatorIndex === 0;
+                      const firstMarketRow = indicatorIndex === 0;
+                      const valueForYear = (year: string): number | null => {
+                        const stat = annualStats.get(year);
+                        return stat ? stat[indicator.id] : null;
+                      };
+
+                      return (
+                        <tr
+                          key={`${group.key}-${market.key}-${indicator.id}`}
+                          className={`border-b border-slate-100 ${marketIndex > 0 && firstMarketRow ? "border-t-2 border-t-slate-200" : ""} ${groupIndex % 2 ? "bg-slate-50/30" : "bg-white"} hover:bg-emerald-50/40`}
+                        >
+                          {firstGroupRow && (
+                            <td
+                              rowSpan={groupRowSpan}
+                              className={`sticky left-0 z-10 border-r border-slate-200 px-3 py-2 align-middle ${selected?.key === group.key ? "bg-emerald-50" : groupIndex % 2 ? "bg-slate-50" : "bg-white"}`}
+                            >
+                              <div className="whitespace-normal break-words text-[10px] font-semibold leading-snug text-slate-800" title={group.label}>
+                                {group.label}
+                              </div>
+                              {rubriques.length > 0 && (
+                                <div className="mt-1 whitespace-normal break-words text-[8.5px] leading-snug text-slate-500" title={rubriques.join(" | ")}>
+                                  <span className="font-semibold text-slate-600">Rubrique : </span>
+                                  {rubriques[0]}
+                                  {rubriques.length > 1 && <span className="text-slate-400"> · +{rubriques.length - 1} autre(s)</span>}
+                                </div>
+                              )}
+                            </td>
+                          )}
+                          <td className="border-r border-slate-100 px-2 py-2 align-middle">
+                            <span className={indicator.id === "engagement" ? "font-bold text-emerald-800" : indicator.id === "ord" ? "font-semibold text-sky-800" : "font-medium text-slate-600"}>
+                              {indicator.label}
+                            </span>
+                          </td>
+                          {firstMarketRow && (
+                            <td
+                              rowSpan={PRESTATION_INDICATORS.length}
+                              className="border-r border-slate-100 px-2.5 py-2 align-middle font-semibold text-slate-700"
+                              title={market.engagement}
+                            >
+                              <span className="block whitespace-normal break-words">{market.engagement || "N° non renseigné"}</span>
+                            </td>
+                          )}
+                          {years.map((year, yearIndex) => {
+                            const value = valueForYear(year);
+                            return (
+                              <td
+                                key={year}
+                                className={`tnum border-l border-slate-100 px-2.5 py-2 text-right align-middle ${yearIndex % 2 ? "bg-slate-50/60" : "bg-white"} ${indicator.id === "engagement" ? "font-semibold text-emerald-800" : indicator.id === "ord" ? "font-semibold text-sky-800" : "text-slate-700"}`}
+                              >
+                                {value === null ? <span className="text-slate-300">—</span> : fmtMDH(value)}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    });
+                  });
+                })}
+                {shownGroups.length === 0 && (
+                  <tr>
+                    <td colSpan={years.length + 3} className="px-3 py-10 text-center text-[12px] text-slate-400">
+                      Aucune prestation ne correspond aux filtres sélectionnés.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {shownGroups.length > 0 && (
+                <tfoot className="bg-emerald-50/90">
+                  {PRESTATION_INDICATORS.map((indicator, indicatorIndex) => (
+                    <tr key={indicator.id} className="border-t border-emerald-100 font-bold text-slate-900">
+                      {indicatorIndex === 0 && (
+                        <td rowSpan={PRESTATION_INDICATORS.length} className="sticky left-0 z-10 border-r border-emerald-200 bg-emerald-50 px-3 py-2.5 align-middle">
+                          {search.trim() || Object.values(prestationFilters).some(Boolean) ? "TOTAL FILTRÉ" : "TOTAL GÉNÉRAL"}
+                        </td>
+                      )}
+                      <td className="border-r border-emerald-100 px-2 py-2.5">{indicator.label}</td>
+                      {indicatorIndex === 0 && (
+                        <td rowSpan={PRESTATION_INDICATORS.length} className="border-r border-emerald-100 px-2 py-2.5 align-middle text-center text-[9px] text-slate-600">
+                          {fmtInt(countDistinctMarkets(shownGroups.flatMap((group) => group.rows)))} marchés
+                        </td>
+                      )}
+                      {years.map((year) => {
+                        const total = shownGroups.reduce((sum, group) => {
+                          const stat = group.perYear.find((item) => item.year === year);
+                          if (!stat) return sum;
+                          if (indicator.id === "cp") return sum + stat.cp;
+                          if (indicator.id === "ce") return sum + stat.ce;
+                          if (indicator.id === "engagement") return sum + stat.eng + stat.ceEngaged;
+                          return sum + stat.ord;
+                        }, 0);
+                        return (
+                          <td key={year} className="tnum border-l border-emerald-100 px-2.5 py-2.5 text-right">
+                            {fmtMDH(total)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tfoot>
+              )}
+            </table>
+          </div>
+        ) : (
+          <div className="w-full overflow-x-auto">
+            <table
+              className="w-full table-fixed border-collapse text-[10px] leading-tight"
+              style={{ minWidth: "1180px" }}
+            >
+              <colgroup>
+                <col style={{ width: "185px" }} />
+                <col style={{ width: "66px" }} />
+                {years.map((year) => <col key={year} style={{ width: "145px" }} />)}
+                <col style={{ width: "68px" }} />
+              </colgroup>
+              <thead className="bg-slate-50/95">
+                <tr className="border-b border-slate-200">
+                  <th className="sticky left-0 z-20 bg-slate-100 px-2.5 py-2 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                    {dim.label}
+                  </th>
+                  <th className="px-1.5 py-2 text-left text-[8px] font-semibold uppercase tracking-wide text-slate-600">Indicateurs</th>
+                  {years.map((year, index) => (
+                    <th
+                      key={year}
+                      className={`px-1.5 py-2 text-center text-[11px] font-bold text-slate-700 ${index % 2 ? "bg-slate-100" : "bg-emerald-50/70"}`}
+                    >
+                      {year}
+                    </th>
+                  ))}
+                  <th className="px-2 py-2 text-right text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                    Part CP
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shownGroups.map((group, rowIndex) => (
+                  <tr
+                    key={group.key}
+                    onClick={() => setSelectedKey(group.key)}
+                    className={`cursor-pointer border-b border-slate-100 transition ${selected?.key === group.key ? "bg-emerald-50/70" : rowIndex % 2 ? "bg-slate-50/40 hover:bg-emerald-50/40" : "bg-white hover:bg-emerald-50/40"}`}
+                  >
+                    <td className="sticky left-0 z-10 border-r border-slate-100 bg-inherit px-2.5 py-2 align-top">
+                      <div className="font-semibold text-slate-700">{renderGroupLabel(group)}</div>
+                      {group.sublabel && dimensionId === "rubrique" && (
+                        <div className="mt-0.5 truncate text-[9px] text-slate-400" title={group.sublabel}>{group.sublabel}</div>
+                      )}
+                    </td>
+                    <td className="border-r border-slate-100 px-1.5 py-2 align-top">
+                      <YearMetricLabels />
+                    </td>
+                    {years.map((year, index) => (
+                      <td
+                        key={year}
+                        className={`border-l border-slate-100 px-2.5 py-2 align-top ${index % 2 ? "bg-slate-50/50" : "bg-white"}`}
+                      >
+                        <YearMetricsCell stat={group.perYear.find((item) => item.year === year)} />
+                      </td>
+                    ))}
+                    <td className="px-2 py-2 text-right align-top">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <span className="h-1.5 w-8 overflow-hidden rounded-full bg-slate-100">
+                          <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, Math.max(2, group.part))}%` }} />
+                        </span>
+                        <span className="tnum text-[10px] font-semibold text-slate-600">{nf1.format(group.part)} %</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {shownGroups.length === 0 && (
+                  <tr>
+                    <td colSpan={years.length + 3} className="px-3 py-10 text-center text-[12px] text-slate-400">
+                      Aucun {dim.label.toLowerCase()} ne correspond à la recherche.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              <tfoot className="bg-emerald-50/90">
+                <tr className="border-t-2 border-emerald-200 font-bold text-slate-900">
+                  <td className="sticky left-0 z-10 bg-emerald-50 px-2.5 py-2.5">TOTAL GÉNÉRAL</td>
+                  <td className="border-r border-emerald-100 px-1.5 py-2.5 align-top">
+                    <YearMetricLabels />
+                  </td>
+                  {years.map((year) => (
+                    <td key={year} className="border-l border-emerald-100 px-2.5 py-2.5 align-top">
+                      <YearMetricsCell stat={sumYearStats(shownGroups, year)} />
                     </td>
                   ))}
-                  <td className="px-2 py-2 text-right align-top">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <span className="h-1.5 w-8 overflow-hidden rounded-full bg-slate-100">
-                        <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, Math.max(2, group.part))}%` }} />
-                      </span>
-                      <span className="tnum text-[10px] font-semibold text-slate-600">{nf1.format(group.part)} %</span>
-                    </div>
-                  </td>
+                  <td className="tnum px-2 py-2.5 text-right">{nf1.format(shownGroups.reduce((total, group) => total + group.part, 0))} %</td>
                 </tr>
-              ))}
-              {shownGroups.length === 0 && (
-                <tr>
-                  <td colSpan={years.length + (prestationMode ? 5 : 3)} className="px-3 py-10 text-center text-[12px] text-slate-400">
-                    Aucun {dim.label.toLowerCase()} ne correspond à la recherche.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-            <tfoot className="bg-emerald-50/90">
-              <tr className="border-t-2 border-emerald-200 font-bold text-slate-900">
-                <td className="sticky left-0 z-10 bg-emerald-50 px-2.5 py-2.5">
-                  {search.trim() || Object.values(prestationFilters).some(Boolean) ? "TOTAL FILTRÉ" : "TOTAL GÉNÉRAL"}
-                </td>
-                {prestationMode && (
-                  <>
-                    <td className="px-2 py-2.5 text-[9px] text-slate-500">Rubriques des prestations affichées</td>
-                    <td className="tnum px-2 py-2.5 text-center">
-                      {fmtInt(countDistinctMarkets(shownGroups.flatMap((group) => group.rows)))}
-                    </td>
-                  </>
-                )}
-                <td className="border-r border-emerald-100 px-1.5 py-2.5 align-top">
-                  {prestationMode ? <PrestationYearMetricLabels /> : <YearMetricLabels />}
-                </td>
-                {years.map((year) => (
-                  <td key={year} className="border-l border-emerald-100 px-2.5 py-2.5 align-top">
-                    {prestationMode
-                      ? <PrestationYearMetricsCell stat={sumYearStats(shownGroups, year)} />
-                      : <YearMetricsCell stat={sumYearStats(shownGroups, year)} />}
-                  </td>
-                ))}
-                <td className="tnum px-2 py-2.5 text-right">{nf1.format(shownGroups.reduce((total, group) => total + group.part, 0))} %</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-        <div className="border-t border-slate-100 px-3.5 py-2 text-[10px] leading-relaxed text-slate-500">
+              </tfoot>
+            </table>
+          </div>
+        )}        <div className="border-t border-slate-100 px-3.5 py-2 text-[10px] leading-relaxed text-slate-500">
           {prestationMode
-            ? "CP + CE présente le cumul des deux enveloppes. ENG CP et ORD CP sont rapportés aux CP ; ENG CE est rapporté aux crédits ouverts CE. Les CE sont suivis uniquement en crédits et engagements : aucun ordonnancement CE n'est applicable. Les taux de la ligne TOTAL sont recalculés sur les montants cumulés de chaque exercice."
+            ? "Chaque prestation regroupe ses marchés. Pour chaque marché, le tableau détaille par exercice les CP, les CE, l'engagement total (engagement CP + engagement CE) et l'ordonnancement CP. La rubrique est affichée sous l'intitulé de prestation ; les filtres recalculent les montants et les totaux."
             : "ENG CP, ORD CP et PAY CP affichent chacun leur taux calculé sur les CP du même exercice. Les CE correspondent aux crédits d'engagement destinés aux exercices ultérieurs (N+1 et suivants) : ils sont suivis uniquement en crédits ouverts, crédits engagés et taux d'engagement. Aucun ordonnancement CE n'est applicable. Les taux de la ligne TOTAL sont recalculés sur les montants cumulés de chaque exercice."}
         </div>
       </section>
