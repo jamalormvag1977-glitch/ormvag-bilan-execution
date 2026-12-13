@@ -56,7 +56,7 @@ function normalizeDesignation(value: string): string {
   // Distribution de l’eau d’irrigation : les mentions « aux usagers »,
   // le périmètre géographique et « marché cadre » ne définissent pas
   // une prestation différente ; les marchés successifs restent dans la même famille.
-  if (\bdistribution\b.test(normalized) && \beau\b.test(normalized) && \birrigation\b.test(normalized)) return "famille:distribution-eau-irrigation";
+  if (/\bdistribution\b/.test(normalized) && /\beau\b/.test(normalized) && /\birrigation\b/.test(normalized)) return "famille:distribution-eau-irrigation";
   if (/\bgarniss\w*\b/.test(normalized)) return "famille:garnissage";
   if (/\bmoyen(?:ne)?\s+tension\b/.test(normalized)) return "famille:moyenne-tension";
   if (/\bbasse\s+tension\b/.test(normalized)) return "famille:basse-tension";
