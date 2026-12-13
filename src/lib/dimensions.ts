@@ -114,7 +114,7 @@ function normalizeDesignation(value: string): string {
   const stopWords = new Set([
     "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
     "en", "et", "la", "le", "les", "lui", "ou", "par", "pour", "que",
-    "qui", "sur", "un", "une", "d", "l", "travaux", "prestation",
+    "qui", "sur", "un", "une", "d", "l", "travaux", "travail", "prestation",
     "prestations", "marche", "cadre", "reconductible", "niveau",
   ]);
   const irregulars: Record<string, string> = {
