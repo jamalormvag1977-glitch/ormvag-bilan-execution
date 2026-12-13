@@ -227,6 +227,8 @@ function getRubriqueLabel(market: Pick<PrestationMarketDetail, "rubriqueCode" | 
 }
 
 type PrestationSummaryFilters = {
+  intitule: string;
+  numeroPrestation: string;
   exercice: string;
   rubrique: string;
   prestataire: string;
@@ -236,6 +238,8 @@ type PrestationSummaryFilters = {
 };
 
 const EMPTY_PRESTATION_SUMMARY_FILTERS: PrestationSummaryFilters = {
+  intitule: "",
+  numeroPrestation: "",
   exercice: "",
   rubrique: "",
   prestataire: "",
@@ -253,6 +257,15 @@ function getRowRubriqueLabel(row: Pick<FlatRow, "rubrique" | "intituleRubrique">
   const title = String(row.intituleRubrique ?? "").trim();
   if (code && title) return `${code} — ${title}`;
   return code || title || "Rubrique non renseignée";
+}
+
+function normalizePrestationFilterValue(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase("fr")
+    .replace(/\\s+/g, " ")
+    .trim();
 }
 
 function getGroupRubriqueSummary(rows: FlatRow[]): string[] {
@@ -465,6 +478,14 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
         ].join(" ").toLocaleLowerCase("fr");
         if (!haystack.includes(query)) return false;
       }
+      if (
+        prestationFilters.intitule &&
+        !normalizePrestationFilterValue(row.objet).includes(normalizePrestationFilterValue(prestationFilters.intitule))
+      ) return false;
+      if (
+        prestationFilters.numeroPrestation &&
+        !normalizePrestationFilterValue(row.numEngagement).includes(normalizePrestationFilterValue(prestationFilters.numeroPrestation))
+      ) return false;
       if (prestationFilters.exercice && row.exercice !== prestationFilters.exercice) return false;
       if (prestationFilters.rubrique && getRowRubriqueKey(row) !== prestationFilters.rubrique) return false;
       if (prestationFilters.prestataire && row.prestataire !== prestationFilters.prestataire) return false;
@@ -859,7 +880,25 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
         </div>
 
         {prestationMode && (
-          <div className="grid grid-cols-1 gap-2 border-b border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+          <div className="grid grid-cols-1 gap-2 border-b border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Intitulé de prestation</span>
+              <input
+                value={prestationFilters.intitule}
+                onChange={(e) => setPrestationFilters((prev) => ({ ...prev, intitule: e.target.value }))}
+                placeholder="Rechercher un intitulé…"
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">N° prestation / marché</span>
+              <input
+                value={prestationFilters.numeroPrestation}
+                onChange={(e) => setPrestationFilters((prev) => ({ ...prev, numeroPrestation: e.target.value }))}
+                placeholder="Rechercher un numéro…"
+                className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500"
+              />
+            </label>
             <label className="block min-w-0">
               <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Exercice</span>
               <select value={prestationFilters.exercice} onChange={(e) => setPrestationFilters((prev) => ({ ...prev, exercice: e.target.value }))} className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-emerald-500">
@@ -902,7 +941,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                 {prestationFilterOptions.projets.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </label>
-            <div className="flex items-end 2xl:col-span-6">
+            <div className="flex items-end 2xl:col-span-4">
               <button
                 type="button"
                 onClick={() => {
