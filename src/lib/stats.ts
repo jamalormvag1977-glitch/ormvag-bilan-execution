@@ -221,7 +221,12 @@ export function groupByDimension(
 
   const groups: DimGroup[] = [...map.values()].map((a) => {
     const perYear = [...a.yearMap.values()].sort((x, z) => x.year.localeCompare(z.year));
-    const label = [...a.labelMap.entries()].sort((x, z) => z[1] - x[1])[0]?.[0] ?? a.key;
+    const label = [...a.labelMap.entries()].sort(
+      (x, z) =>
+        z[1] - x[1] ||
+        x[0].length - z[0].length ||
+        x[0].localeCompare(z[0], "fr", { sensitivity: "base" })
+    )[0]?.[0] ?? a.key;
     const sublabel = [...a.subMap.entries()].sort((x, z) => z[1] - x[1])[0]?.[0] ?? null;
     const rows = [...a.rows].sort(
       (x, z) =>
