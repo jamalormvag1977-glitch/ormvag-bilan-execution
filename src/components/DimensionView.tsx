@@ -181,7 +181,7 @@ function aggregatePrestationMarkets(rows: FlatRow[]): PrestationMarketDetail[] {
   const map = new Map<string, PrestationMarketDetail & { yearSet: Set<string> }>();
   for (const row of rows) {
     const engagement = String(row.numEngagement ?? "").trim();
-    const normalizedNumber = engagement.toLocaleUpperCase("fr").replace(/\\s+/g, " ");
+    const normalizedNumber = engagement.toLocaleUpperCase("fr").replace(/\s+/g, " ");
     const fallback = [
       row.exercice, row.programme, row.projets, row.prestataire, row.nature,
       row.anneeDemarrage, row.objet,
