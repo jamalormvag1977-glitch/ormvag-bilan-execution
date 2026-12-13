@@ -53,23 +53,28 @@ function normalizeDesignation(value: string): string {
     .toLocaleLowerCase("fr")
     .replace(/[’‘`']/g, " ")
     .replace(/\b(?:moyen|moyenne)\s+tension\b/g, " moyenne tension ")
-    .replace(/\bsp\b/g, " station pompage ")
+    .replace(/\bs\.?\s*p\.?\b/g, " station pompage ")
     .replace(/\bstations?\s+de\s+pompage\b/g, " station pompage ")
-    .replace(/\bmarche\s+(?:cadre|reconductible)(?:\s+sur\s+(?:\d+|trois|cinq)\s+ans?)?\b/g, " ")
+    .replace(/\bmarche\s+(?:cadre|reconductible)(?:\s+sur\s+(?:\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+ans?)?\b/g, " ")
     .replace(/\bmc\b/g, " ")
-    .replace(/\bsur\s+(?:\d+|trois|cinq)\s+ans?\b/g, " ")
+    .replace(/\bsur\s+(?:\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+ans?\b/g, " ")
     .replace(
       /\b(?:au niveau du perimetre|dans le perimetre|sur le perimetre|au niveau de la zone|dans la zone|au niveau de la province|dans la province|au niveau de la commune|dans la commune)\b.*$/u,
       " "
     )
     .replace(/\b(?:en|sur)\s+(?:deux|trois|quatre|cinq)\s+lots?\b/g, " ")
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:ha|hectares?|km|ml|m2)\b/g, " ")
-    .replace(/\b(?:lot|lots)\s*(?:n\s*)?\d+\b/g, " ")
+    .replace(/\b(?:lot|lots)\s*(?:n\s*[°o]?\s*)?\d+\b/g, " ")
     .replace(/[.,;:()/_-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 
   // Familles que les données ORMVAG montrent comme récurrentes.
+  // Distribution de l’eau d’irrigation : « aux usagers », le périmètre et
+  // les mentions de marché cadre/reconductible ne créent pas une prestation distincte.
+  if (/\bdistribution\b/.test(normalized) && /\beau\b/.test(normalized) && /\birrigation\b/.test(normalized)) {
+    return "famille:distribution-eau-irrigation";
+  }
   // Les variantes sont regroupées même si le texte complet diffère.
   if (/\bgarniss\w*\b/.test(normalized)) return "famille:garnissage";
   if (/\bmoyen(?:ne)?\s+tension\b/.test(normalized)) return "famille:moyenne-tension";
