@@ -24,7 +24,7 @@ const REPORT_META: Record<ReportId, { title: string; description: string }> = {
     description: "Situation des crédits, engagements, ordonnancements, paiements et crédits d'engagement pour l'exercice sélectionné.",
   },
   multi: {
-    title: "Rapport pluriannuel 2020–2025",
+    title: "Rapport pluriannuel 2020–2026",
     description: "Évolution annuelle de l'exécution et comparaison par programme et par entité sur l'ensemble de la période.",
   },
   credits: {
@@ -48,7 +48,7 @@ const REPORT_META: Record<ReportId, { title: string; description: string }> = {
     description: "Repérage des données manquantes, incohérences arithmétiques apparentes et engagements restant à ordonnancer.",
   },
   synthese: {
-    title: "Synthèse pluriannuelle 2020–2025",
+    title: "Synthèse pluriannuelle 2020–2026",
     description: "Vue consolidée de l'évolution annuelle de l'exécution budgétaire, avec comparaison des programmes et des entités.",
   },
   reports: {

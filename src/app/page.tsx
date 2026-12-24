@@ -51,7 +51,7 @@ export default function Page() {
       .then((d: Datasets & { generatedFrom?: string }) => {
         setDatasets(d.years);
         setInitialDatasets(d.years);
-        setSourceName(d.generatedFrom ?? "Situation_execution_marches_2020_2025.xlsx");
+        setSourceName(d.generatedFrom ?? "Situation_execution_consolidee_2020_2026_FINALE.xlsx");
         const years = Object.keys(d.years).sort();
         if (years.length) setActiveTab(years[years.length - 1]);
       })
@@ -126,7 +126,7 @@ export default function Page() {
 
   const resetData = useCallback(() => {
     setDatasets(initialDatasets);
-    setSourceName("Situation_execution_marches_2020_2025.xlsx");
+    setSourceName("Situation_execution_consolidee_2020_2026_FINALE.xlsx");
     setFeedback({ kind: "success", text: "Données d'origine restaurées." });
   }, [initialDatasets]);
 
@@ -575,7 +575,7 @@ export default function Page() {
     const a = document.createElement("a");
     a.href = url;
     a.download = `bilan_execution_${
-      activeTab === "synthese" || activeTab === "reports" ? "2020_2025" : activeTab
+      activeTab === "synthese" || activeTab === "reports" ? "2020_2026" : activeTab
     }.csv`;
     a.click();
     URL.revokeObjectURL(url);
@@ -626,7 +626,7 @@ export default function Page() {
               ) : activeTab.startsWith("report:") ? (
                 "Centre de rapports budgétaires"
               ) : activeTab === "synthese" ? (
-                "Synthèse pluriannuelle 2020–2025"
+                "Synthèse pluriannuelle 2020–2026"
               ) : activeTab === "strategic" ? (
                 "Observatoire stratégique des investissements"
               ) : activeTab === "advanced" ? (
@@ -712,7 +712,7 @@ export default function Page() {
             <div className="flex h-64 items-center justify-center">
               <div className="flex flex-col items-center gap-3">
                 <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-emerald-200 border-t-emerald-600" />
-                <p className="text-[12.5px] text-slate-500">Chargement des données 2020–2025…</p>
+                <p className="text-[12.5px] text-slate-500">Chargement des données 2020–2026…</p>
               </div>
             </div>
           ) : activeTab === "prestation-initial" ? (
@@ -771,7 +771,7 @@ export default function Page() {
             </svg>
             <p className="mt-3 text-[15px] font-semibold text-white">Déposez le fichier Excel ici</p>
             <p className="mt-1 text-[12px] text-emerald-200">
-              Les feuilles 2020 → 2025 seront chargées automatiquement
+              Les données consolidées 2020 → 2026 seront chargées automatiquement
             </p>
           </div>
         </div>

@@ -429,7 +429,7 @@ export default function Sidebar({
           <span className="text-[10.5px] leading-tight text-emerald-300/70">
             Glissez-déposez ou cliquez
             <br />
-            (.xlsx, feuilles 2020 → 2025)
+            (.xlsx, feuilles annuelles ou tableau consolidé 2020 → 2026)
           </span>
           <input
             type="file"

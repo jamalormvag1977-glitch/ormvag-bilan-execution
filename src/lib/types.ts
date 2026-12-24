@@ -2,6 +2,7 @@ export interface EngagementRow {
   exercice?: string;
   programme: string;
   projets: string;
+  sousProjet?: string;
   rubrique: string;
   intituleRubrique: string;
   numEngagement: string;

@@ -18,7 +18,7 @@ export interface DimensionDef {
 }
 
 /**
- * Clé de regroupement métier des prestations sur 2020–2025.
+ * Clé de regroupement métier des prestations sur la période consolidée disponible.
  *
  * On ne cherche pas seulement une égalité littérale : les mêmes prestations
  * peuvent être relancées avec un autre numéro de marché, une rédaction
@@ -111,6 +111,14 @@ export const DIMENSIONS: DimensionDef[] = [
     plural: "projets",
     tabLabel: "Par projet",
     keyFn: (r) => r.projets,
+  },
+  {
+    id: "sousProjet",
+    label: "Sous-projet",
+    plural: "sous-projets",
+    tabLabel: "Par sous-projet",
+    keyFn: (r) => r.sousProjet || "Sous-projet non renseigné",
+    subFn: (r) => r.projets,
   },
   {
     id: "rubrique",

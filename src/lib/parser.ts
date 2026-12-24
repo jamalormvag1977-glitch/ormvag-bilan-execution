@@ -44,7 +44,7 @@ const NAMED_FIELDS: Array<[keyof EngagementRow, RegExp]> = [
 
 /**
  * Bloc financier : positionnel après la colonne "Objet/Designation".
- * Ordre vérifié identique sur les 6 exercices (2020 → 2025).
+ * Ordre standard des colonnes financières des feuilles annuelles historiques (2020 → 2025).
  */
 const FIN_FIELDS: Array<[keyof EngagementRow, RegExp | null]> = [
   ["cpReports", /reports?/],
@@ -231,6 +231,54 @@ function parseSheet(ws: XLSX.WorkSheet, sheetName: string): { year: string; rows
   return { year, rows, warnings };
 }
 
+
+/** Parse le classeur consolidé à plat : une colonne Année d'exercice et une colonne Sous projets. */
+function parseConsolidatedSheet(ws: XLSX.WorkSheet, sheetName: string): { years: Record<string, EngagementRow[]>; reports: SheetParseReport[] } | null {
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null });
+  const headerIdx = matrix.findIndex((row) => {
+    const headers = (row || []).map(norm);
+    return headers.includes("annee d exercice") && headers.includes("sous projets") && headers.includes("programme");
+  });
+  if (headerIdx < 0) return null;
+  const header = matrix[headerIdx].map(norm);
+  const col = (re: RegExp) => header.findIndex((h) => re.test(h));
+  const idx = {
+    year: col(/^annee d exercice$/), programme: col(/^programme$/), projets: col(/^projet$/), sousProjet: col(/^sous projets?$/),
+    rubrique: col(/^rubrique nomenclature$/), intituleRubrique: col(/^intitule rubrique$/), numEngagement: col(/^n engagement$/),
+    anneeDemarrage: col(/^annee de demarrage$/), prestataire: col(/^prestataire$/), nature: col(/^nature$/), entite: col(/^entite$/),
+    source: col(/^source$/), objet: col(/^objet designation$/), cpReports: col(/^reports cp$/), cpConsolides: col(/^consolides cp$/),
+    cpNouveaux: col(/^nouveaux cp$/), cp: col(/^cp$/), cpTotal: col(/^total cp$/), ceConsolides: col(/^ce consolides$/),
+    ceNouveaux: col(/^ce nouveaux$/), ceTotal: col(/^total ce$/), engReports: col(/^engagements sur reports$/),
+    ordonReports: col(/^ordonnancements sur reports$/), engNouveaux: col(/^engagements sur nouveaux$/),
+    ordonNouveaux: col(/^ordonnancements sur nouveaux$/), engTotal: col(/^engagements totaux$/),
+    ordonTotal: col(/^ordonnancements totaux$/), payReports: col(/^paiements sur reports$/),
+    payNouveaux: col(/^paiements sur nouveaux$/), payTotal: col(/^total paiements$/), credOuverts: col(/^credits ouverts$/),
+    credEngages: col(/^credits engages$/),
+  } as const;
+  const years: Record<string, EngagementRow[]> = {};
+  for (let r = headerIdx + 1; r < matrix.length; r++) {
+    const row = matrix[r] || [];
+    const year = toStr(row[idx.year]);
+    if (!/^20\d{2}$/.test(year)) continue;
+    const rec: Record<string, unknown> = {};
+    for (const key of ["programme", "projets", "sousProjet", "rubrique", "intituleRubrique", "numEngagement", "anneeDemarrage", "prestataire", "nature", "entite", "source", "objet"] as const) {
+      rec[key] = toStr(row[idx[key]]);
+    }
+    for (const key of ["cpReports", "cpConsolides", "cpNouveaux", "cp", "cpTotal", "ceConsolides", "ceNouveaux", "ceTotal", "engReports", "ordonReports", "engNouveaux", "ordonNouveaux", "engTotal", "ordonTotal", "payReports", "payNouveaux", "payTotal", "credOuverts", "credEngages"] as const) {
+      rec[key] = toNum(row[idx[key]]);
+    }
+    rec.tauxEngReports = null; rec.tauxOrdonReports = null; rec.tauxEngNouveaux = null;
+    rec.tauxOrdonNouveaux = null; rec.tauxEngTotal = null; rec.tauxOrdonTotal = null;
+    rec.tauxPay = null; rec.tauxCredEngages = null;
+    rec.beneficiaire = ""; rec.beneficiaire2 = "";
+    if (!rec.prestataire && rec.beneficiaire) rec.prestataire = rec.beneficiaire;
+    if (!years[year]) years[year] = [];
+    years[year].push(rec as unknown as EngagementRow);
+  }
+  const reports = Object.entries(years).map(([year, rows]) => ({ year, sheetName, rowCount: rows.length, warnings: [] }));
+  return { years, reports };
+}
+
 /** Parse un classeur complet (.xlsx). Fonctionne côté navigateur et côté Node. */
 export function parseWorkbook(data: ArrayBuffer | Buffer | Uint8Array, _fileName?: string): ParseResult {
   const years: Record<string, EngagementRow[]> = {};
@@ -248,6 +296,12 @@ export function parseWorkbook(data: ArrayBuffer | Buffer | Uint8Array, _fileName
     const ws = wb.Sheets[name];
     if (!ws || !ws["!ref"]) continue;
     try {
+      const consolidated = parseConsolidatedSheet(ws, name);
+      if (consolidated) {
+        for (const [year, rows] of Object.entries(consolidated.years)) years[year] = [...(years[year] ?? []), ...rows];
+        reports.push(...consolidated.reports);
+        continue;
+      }
       const parsed = parseSheet(ws, name);
       if (parsed && parsed.rows.length > 0) {
         if (years[parsed.year]) years[parsed.year].push(...parsed.rows);
@@ -261,7 +315,7 @@ export function parseWorkbook(data: ArrayBuffer | Buffer | Uint8Array, _fileName
 
   if (Object.keys(years).length === 0) {
     errors.push(
-      "Aucune feuille annuelle exploitable trouvée. Vérifiez que le fichier contient des feuilles 2020…2025 avec une ligne d'en-tête commençant par « Programme »."
+      "Aucune feuille annuelle exploitable trouvée. Vérifiez que le fichier contient des feuilles 2020…2026 avec une ligne d'en-tête commençant par « Programme » ou un tableau consolidé contenant « Année d'exercice » et « Sous projets »."
     );
   }
   return { years, reports, errors };

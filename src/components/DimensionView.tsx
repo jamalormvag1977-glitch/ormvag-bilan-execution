@@ -1541,7 +1541,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                     Tous les marchés et engagements — {selected.label}
                   </h3>
                   <p className="mt-0.5 text-[10px] text-slate-500">
-                    Une ligne par N° de marché / engagement · cumul des exercices 2020–2025 · montants en MDH.
+                    Une ligne par N° de marché / engagement · cumul des exercices 2020–2026 · montants en MDH.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1697,7 +1697,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
                 </table>
               </div>
               <div className="border-t border-slate-100 px-3.5 py-2 text-[10px] leading-relaxed text-slate-500">
-                Les montants CP, CE, crédits ouverts CE, engagements et ordonnancements sont cumulés sur les feuilles annuelles 2020–2025. Le tableau affiche le N° de marché / engagement, le code et l'intitulé de la rubrique. Les filtres recalculent les totaux et les taux sur les seuls marchés affichés. Le taux ENG CE est calculé sur les crédits ouverts CE N+1 et suivants ; aucun ordonnancement CE n'est calculé.
+                Les montants CP, CE, crédits ouverts CE, engagements et ordonnancements sont cumulés sur les feuilles annuelles 2020–2026. Le tableau affiche le N° de marché / engagement, le code et l'intitulé de la rubrique. Les filtres recalculent les totaux et les taux sur les seuls marchés affichés. Le taux ENG CE est calculé sur les crédits ouverts CE N+1 et suivants ; aucun ordonnancement CE n'est calculé.
               </div>
             </section>
           )}

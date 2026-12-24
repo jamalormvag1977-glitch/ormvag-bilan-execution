@@ -43,7 +43,7 @@ Les analyses peuvent être filtrées par exercice ou sur l'ensemble de la pério
 Le classeur source est conservé dans `data-source/`. Pour régénérer les données initiales après remplacement du classeur :
 
 ```bash
-npx tsx scripts/extract.ts "data-source/Situation_execution_marches_2020_2025_FINAL.xlsx"
+npx tsx scripts/extract.ts "data-source/Situation_execution_consolidee_2020_2026_FINALE.xlsx"
 ```
 
 **Contrôle de qualité des données :** dans le fichier actuellement fourni, les colonnes Paiements et Ordonnancements sont identiques sur les lignes importées. L'application signale ce point et n'interprète pas cet écart comme un reste à payer fiable.
@@ -257,7 +257,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 - Chaque rubrique peut être ouverte ou refermée ; une seule rubrique est développée à la fois pour garder le menu lisible.
 - L'ouverture automatique suit l'analyse actuellement sélectionnée.
 - Les analyses avancées (performance, risques, prestataires, ancienneté, allocation et aide à la décision) sont accessibles directement depuis le menu latéral.
-- La rubrique Rapports regroupe la synthèse 2020–2025 et l'analyse dédiée aux crédits de reports.
+- La rubrique Rapports regroupe la synthèse 2020–2026 et l'analyse dédiée aux crédits de reports.
 - Le choix d'une sous-analyse avancée est synchronisé entre le menu latéral et les onglets internes.
 
 
@@ -276,7 +276,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 - Ajout d'un « Observatoire stratégique » dans la rubrique « Analyses pluriannuelles », avec 15 axes : trajectoire financière, comparaison par programme, comparaison par entité, structure CP/CE et sources, crédits non engagés, suivi CE, projets/prestations, performance physique-financière, territoire, programmation pluriannuelle, réaménagements, prestataires/marchés, risques/alertes, scénarios et qualité des données.
 - Ajout de filtres partagés par exercice, programme et entité, ainsi que d'exports CSV par analyse.
 - Le parseur reconnaît désormais, lorsqu'elles existent dans un classeur enrichi, des colonnes facultatives relatives aux cibles/réalisations physiques, unités, provinces, communes, secteurs, stations, superficies, bénéficiaires, coûts, versions budgétaires et réaménagements.
-- Les analyses calculables exploitent les champs du classeur 2020–2025 ; les analyses physiques, territoriales et de réaménagements affichent explicitement les données requises lorsqu'elles ne sont pas présentes. Aucun indicateur manquant n'est estimé artificiellement.
+- Les analyses calculables exploitent les champs du classeur 2020–2026 ; les analyses physiques, territoriales et de réaménagements affichent explicitement les données requises lorsqu'elles ne sont pas présentes. Aucun indicateur manquant n'est estimé artificiellement.
 - Les crédits non engagés sont présentés comme une estimation de suivi `max(CP total - engagements totaux, 0)` sur la dernière situation disponible. Les engagements supérieurs aux CP sont isolés pour vérification, sans conclusion automatique d'irrégularité.
 - Les scénarios de prévision sont des simulations paramétrables appliquant une variation de CP et les taux d'exécution du dernier exercice ; ils ne constituent pas une prévision budgétaire validée.
 - Les cumuls pluriannuels additionnent les situations annuelles et peuvent contenir une même référence sur plusieurs exercices. Les rapports existants n'ont pas été supprimés ni réécrits.
