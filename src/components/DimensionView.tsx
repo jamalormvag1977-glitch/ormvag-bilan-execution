@@ -19,6 +19,17 @@ import { fmtInt, fmtMAD, fmtMDH, fmtPct, safeDiv } from "@/lib/format";
 
 type Metric = "cp" | "eng" | "ord" | "pay" | "ce" | "ceEngaged";
 type SortMode = "oldest" | "cp" | "total" | "pay" | "count" | "alpha";
+type SubProjectFilters = {
+  exercice: string;
+  programme: string;
+  projet: string;
+  sousProjet: string;
+  rubrique: string;
+  entite: string;
+};
+const EMPTY_SUBPROJECT_FILTERS: SubProjectFilters = {
+  exercice: "", programme: "", projet: "", sousProjet: "", rubrique: "", entite: "",
+};
 
 const METRICS: { id: Metric; label: string; short: string }[] = [
   { id: "cp", label: "Crédits de paiement", short: "CP" },
@@ -57,6 +68,8 @@ const PROG_TONES: Record<string, string> = {
 const isEngDim = (id: string) => id === "numEngagement";
 
 const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const uniqueSortedValues = (values: Array<string | undefined>) => [...new Set(values.map((v) => String(v ?? "").trim()).filter(Boolean))]
+  .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base", numeric: true }));
 
 /** Formate les graduations du graphique en unités lisibles (M = million, k = millier). */
 function axisFmtM(v: number): string {
@@ -531,15 +544,45 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [detailFilters, setDetailFilters] = useState<PrestationDetailFilters>(EMPTY_PRESTATION_FILTERS);
   const [prestationFilters, setPrestationFilters] = useState<PrestationSummaryFilters>(EMPTY_PRESTATION_SUMMARY_FILTERS);
+  const [subProjectFilters, setSubProjectFilters] = useState<SubProjectFilters>(EMPTY_SUBPROJECT_FILTERS);
 
   const metricLabel = METRICS.find((m) => m.id === metric)?.label ?? "";
   const range = years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : (years[0] ?? "");
   const prestationMode = dimensionId === "designation";
+  const subProjectMode = dimensionId === "sousProjet";
 
   const allPrestationRows = useMemo(
     () => groups.flatMap((group) => group.rows),
     [groups]
   );
+
+  // Source détaillée de l'analyse par sous-projet : les filtres s'appliquent aux lignes
+  // avant le regroupement, afin de recalculer les KPI, le graphique et le tableau.
+  const allSubProjectRows = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
+  const subProjectBaseRows = useMemo(() => allSubProjectRows.filter((row) =>
+    (!subProjectFilters.exercice || row.exercice === subProjectFilters.exercice) &&
+    (!subProjectFilters.entite || row.entite === subProjectFilters.entite)
+  ), [allSubProjectRows, subProjectFilters.exercice, subProjectFilters.entite]);
+  const subProjectProgrammeRows = useMemo(() => subProjectBaseRows.filter((row) =>
+    !subProjectFilters.programme || row.programme === subProjectFilters.programme
+  ), [subProjectBaseRows, subProjectFilters.programme]);
+  const subProjectProjectRows = useMemo(() => subProjectProgrammeRows.filter((row) =>
+    !subProjectFilters.projet || row.projets === subProjectFilters.projet
+  ), [subProjectProgrammeRows, subProjectFilters.projet]);
+  const subProjectDetailRows = useMemo(() => subProjectProjectRows.filter((row) =>
+    !subProjectFilters.sousProjet || (row.sousProjet || "Sous-projet non renseigné") === subProjectFilters.sousProjet
+  ), [subProjectProjectRows, subProjectFilters.sousProjet]);
+  const subProjectRubriqueRows = useMemo(() => subProjectDetailRows.filter((row) =>
+    !subProjectFilters.rubrique || (row.rubrique || "Rubrique non renseignée") === subProjectFilters.rubrique
+  ), [subProjectDetailRows, subProjectFilters.rubrique]);
+  const subProjectFilterOptions = useMemo(() => ({
+    exercices: uniqueSortedValues(allSubProjectRows.map((row) => row.exercice)),
+    programmes: uniqueSortedValues(subProjectBaseRows.map((row) => row.programme)),
+    projets: uniqueSortedValues(subProjectProgrammeRows.map((row) => row.projets)),
+    sousProjets: uniqueSortedValues(subProjectProjectRows.map((row) => row.sousProjet || "Sous-projet non renseigné")),
+    rubriques: uniqueSortedValues(subProjectDetailRows.map((row) => row.rubrique || "Rubrique non renseignée")),
+    entites: uniqueSortedValues(allSubProjectRows.map((row) => row.entite)),
+  }), [allSubProjectRows, subProjectBaseRows, subProjectProgrammeRows, subProjectProjectRows, subProjectDetailRows]);
 
   // Les critères secondaires limitent la base, puis les filtres hiérarchiques
   // sont construits en cascade : Programme -> Projet -> Rubrique -> Prestation.
@@ -609,6 +652,15 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
   }, [allPrestationRows, prestationBaseRows, programmeRows, projectRows, rubriqueRows, dim]);
 
   const analysisGroups = useMemo(() => {
+    if (subProjectMode && dim) {
+      const query = search.trim().toLocaleLowerCase("fr");
+      const filteredRows = subProjectRubriqueRows.filter((row) => {
+        if (!query) return true;
+        return [row.sousProjet, row.projets, row.programme, row.rubrique, row.intituleRubrique, row.objet, row.numEngagement, row.entite]
+          .join(" ").toLocaleLowerCase("fr").includes(query);
+      });
+      return filteredRows.length ? groupByDimension(filteredRows, dim.keyFn, dim.subFn, dim.labelFn) : [];
+    }
     if (!prestationMode || !dim) return groups;
     const query = search.trim().toLocaleLowerCase("fr");
 
@@ -644,7 +696,7 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
     return filteredRows.length
       ? groupByDimension(filteredRows, getPrestationGroupKey, dim.subFn, dim.labelFn)
       : [];
-  }, [groups, prestationMode, dim, search, prestationFilters]);
+  }, [groups, prestationMode, subProjectMode, subProjectRubriqueRows, dim, search, prestationFilters]);
 
   /* Totaux cumulés — suivent les filtres du tableau des prestations */
   const totals = useMemo(
@@ -867,6 +919,26 @@ export default function DimensionView({ dimensionId, groups, years }: DimensionV
 
   return (
     <div className="space-y-3">
+      {subProjectMode && (
+        <section className="rounded-xl border border-emerald-200 bg-white p-3.5 shadow-sm">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[12px] font-semibold text-slate-800">Filtres de l'analyse par sous-projet</h2>
+              <p className="mt-0.5 text-[10px] text-slate-500">Filtres en cascade : programme → projet → sous-projet → rubrique. Les indicateurs, le graphique et le tableau sont recalculés.</p>
+            </div>
+            <button type="button" onClick={() => { setSubProjectFilters(EMPTY_SUBPROJECT_FILTERS); setSearch(""); setSelectedKey(null); }} disabled={!Object.values(subProjectFilters).some(Boolean) && !search} className="h-8 rounded-lg border border-slate-300 bg-white px-3 text-[10.5px] font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Réinitialiser</button>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <label className="block min-w-0"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Exercice</span><select value={subProjectFilters.exercice} onChange={(e) => { setSubProjectFilters({ ...EMPTY_SUBPROJECT_FILTERS, exercice: e.target.value }); setSelectedKey(null); }} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700"><option value="">Toutes les années</option>{subProjectFilterOptions.exercices.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
+            <label className="block min-w-0"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Programme</span><select value={subProjectFilters.programme} onChange={(e) => { setSubProjectFilters((p) => ({ ...p, programme: e.target.value, projet: "", sousProjet: "", rubrique: "" })); setSelectedKey(null); }} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700"><option value="">Tous les programmes</option>{subProjectFilterOptions.programmes.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
+            <label className="block min-w-0"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Projet</span><select value={subProjectFilters.projet} onChange={(e) => { setSubProjectFilters((p) => ({ ...p, projet: e.target.value, sousProjet: "", rubrique: "" })); setSelectedKey(null); }} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700"><option value="">Tous les projets</option>{subProjectFilterOptions.projets.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
+            <label className="block min-w-0"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Sous-projet</span><select value={subProjectFilters.sousProjet} onChange={(e) => { setSubProjectFilters((p) => ({ ...p, sousProjet: e.target.value, rubrique: "" })); setSelectedKey(null); }} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700"><option value="">Tous les sous-projets</option>{subProjectFilterOptions.sousProjets.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
+            <label className="block min-w-0"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Rubrique</span><select value={subProjectFilters.rubrique} onChange={(e) => { setSubProjectFilters((p) => ({ ...p, rubrique: e.target.value })); setSelectedKey(null); }} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700"><option value="">Toutes les rubriques</option>{subProjectFilterOptions.rubriques.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
+            <label className="block min-w-0"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Entité</span><select value={subProjectFilters.entite} onChange={(e) => { setSubProjectFilters((p) => ({ ...p, entite: e.target.value })); setSelectedKey(null); }} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] text-slate-700"><option value="">Toutes les entités</option>{subProjectFilterOptions.entites.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
+          </div>
+          <p className="mt-2 text-[9.5px] text-slate-500">Périmètre filtré : {fmtInt(subProjectRubriqueRows.length)} lignes · {fmtInt(analysisGroups.length)} sous-projets affichés.</p>
+        </section>
+      )}
       {/* KPI cumulés */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 shadow-sm">
