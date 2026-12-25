@@ -386,7 +386,7 @@ export default function StrategicAnalytics({ datasets, years }: { datasets: Reco
           <label className="text-[10px] font-medium text-slate-500">Nombre de groupes<select value={topLimit} onChange={(e) => setTopLimit(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] text-slate-700"><option value="5">Top 5</option><option value="10">Top 10</option><option value="20">Top 20</option><option value="50">Top 50</option></select></label>
         </div>
         <p className="mt-2 text-[9.5px] text-slate-400">Périmètre sélectionné : {selectedLabel} · {fmtInt(scopedRows.length)} lignes. Les analyses de stock (ancienneté et crédits non engagés) utilisent la dernière situation disponible : {snapshotYear}.</p>
-      </>}</div>
+      </>}
     </div>
 
     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-5">
