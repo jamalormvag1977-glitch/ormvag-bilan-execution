@@ -35,7 +35,7 @@ interface Prestation {
   key: string;
   programme: string;
   projet: string;
-  rubrique: string;
+  rubriques: string[];
   intituleRubrique: string;
   numEngagement: string;
   designation: string;
@@ -43,9 +43,17 @@ interface Prestation {
   entite: string;
   anneeDemarrage: string;
   annees: string[];
+  sousProjets: string[];
+  entites: string[];
   byYear: Record<string, YearTotals>;
   total: YearTotals;
 }
+
+/** Niveaux de filtre, dans l'ordre de la cascade. */
+type Level = "programme" | "projet" | "sousProjet" | "rubrique" | "entite";
+const LEVELS: Level[] = ["programme", "projet", "sousProjet", "rubrique", "entite"];
+type Filters = Record<Level, string>;
+const EMPTY_FILTERS: Filters = { programme: "", projet: "", sousProjet: "", rubrique: "", entite: "" };
 
 const n = (v: number | null | undefined) => (typeof v === "number" && !Number.isNaN(v) ? v : 0);
 
@@ -66,6 +74,12 @@ function mostFrequent(values: string[]): string {
   return best;
 }
 
+function uniqueNonEmpty(values: string[]): string[] {
+  return Array.from(new Set(values.map((v) => (v || "").trim()).filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b, "fr", { numeric: true })
+  );
+}
+
 function emptyTotals(year: string): YearTotals {
   return { year, cp: 0, cpReports: 0, cpNouveaux: 0, ce: 0, eng: 0, ord: 0, pay: 0, lignes: 0 };
 }
@@ -81,17 +95,28 @@ function addRow(t: YearTotals, r: EngagementRow) {
   t.lignes += 1;
 }
 
-/** Une prestation = programme + projet + rubrique + n° d'engagement (toutes années confondues). */
+/** Normalise un libellé pour comparaison (casse, espaces). */
+function normText(s: string | null | undefined): string {
+  return (s || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** Numéros d'engagement génériques : une même valeur couvre des prestations différentes. */
+function isGenericEngagement(e: string): boolean {
+  return e === "" || e === "NON ENGAGE";
+}
+
+/**
+ * Une prestation = programme + projet + n° d'engagement (toutes années et toutes rubriques confondues).
+ * Pour les n° génériques (« NON ENGAGE », vide), la désignation sert en plus à distinguer les prestations.
+ */
 function buildPrestations(datasets: Record<string, EngagementRow[]>, years: string[]): Prestation[] {
   const groups = new Map<string, { rows: { year: string; row: EngagementRow }[] }>();
   for (const year of years) {
     for (const row of datasets[year] ?? []) {
-      const key = [
-        (row.programme || "").trim(),
-        (row.projets || "").trim(),
-        (row.rubrique || "").trim(),
-        (row.numEngagement || "").trim().toUpperCase(),
-      ].join("|");
+      const programme = (row.programme || "").trim();
+      const projet = (row.projets || "").trim();
+      const numEng = (row.numEngagement || "").trim().toUpperCase();
+      const key = [programme, projet, numEng, isGenericEngagement(numEng) ? normText(row.objet) : ""].join("|");
       let g = groups.get(key);
       if (!g) {
         g = { rows: [] };
@@ -111,20 +136,21 @@ function buildPrestations(datasets: Record<string, EngagementRow[]>, years: stri
       addRow(byYear[year], row);
       addRow(total, row);
     }
-    const [programme, projet, rubrique, numEngagement] = key.split("|");
-    const annees = Object.keys(byYear).sort();
+    const first = rows[0];
     out.push({
       key,
-      programme,
-      projet,
-      rubrique,
-      numEngagement,
+      programme: (first.programme || "").trim(),
+      projet: (first.projets || "").trim(),
+      rubriques: uniqueNonEmpty(rows.map((r) => r.rubrique)),
+      numEngagement: (first.numEngagement || "").trim().toUpperCase(),
       intituleRubrique: mostFrequent(rows.map((r) => r.intituleRubrique)),
       designation: mostFrequent(rows.map((r) => r.objet)),
       prestataire: mostFrequent(rows.map((r) => r.prestataire)),
       entite: mostFrequent(rows.map((r) => r.entite)),
       anneeDemarrage: mostFrequent(rows.map((r) => r.anneeDemarrage)),
-      annees,
+      annees: Object.keys(byYear).sort(),
+      sousProjets: uniqueNonEmpty(rows.map((r) => r.sousProjet ?? "")),
+      entites: uniqueNonEmpty(rows.map((r) => r.entite)),
       byYear,
       total,
     });
@@ -137,6 +163,31 @@ function buildPrestations(datasets: Record<string, EngagementRow[]>, years: stri
       a.anneeDemarrage.localeCompare(b.anneeDemarrage) ||
       a.numEngagement.localeCompare(b.numEngagement, "fr", { numeric: true })
   );
+}
+
+/** Valeurs d'une prestation pour un niveau de filtre donné. */
+function valuesOf(p: Prestation, lvl: Level): string[] {
+  switch (lvl) {
+    case "programme":
+      return [p.programme];
+    case "projet":
+      return [p.projet];
+    case "sousProjet":
+      return p.sousProjets;
+    case "rubrique":
+      return p.rubriques;
+    case "entite":
+      return p.entites;
+  }
+}
+
+/** Vrai si la prestation respecte les filtres des niveaux 0 à n-1. */
+function matchesUpTo(p: Prestation, f: Filters, n: number): boolean {
+  for (let i = 0; i < n; i++) {
+    const lvl = LEVELS[i];
+    if (f[lvl] && !valuesOf(p, lvl).includes(f[lvl])) return false;
+  }
+  return true;
 }
 
 const fmtDH = (v: number) => (v === 0 ? "0" : fmtInt(Math.round(v)));
@@ -165,7 +216,7 @@ function Select({
   disabled?: boolean;
 }) {
   return (
-    <label className="flex min-w-0 flex-1 flex-col gap-1">
+    <label className="flex min-w-0 flex-col gap-1">
       <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
       <select
         value={value}
@@ -187,29 +238,35 @@ function Select({
 export default function PrestationFiche({ datasets, years }: Props) {
   const prestations = useMemo(() => buildPrestations(datasets, years), [datasets, years]);
 
-  const [programme, setProgramme] = useState("");
-  const [projet, setProjet] = useState("");
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [selectedKey, setSelectedKey] = useState("");
 
-  const programmes = useMemo(
-    () => Array.from(new Set(prestations.map((p) => p.programme))).sort((a, b) => a.localeCompare(b, "fr", { numeric: true })),
-    [prestations]
-  );
+  /** Change un filtre et réinitialise les niveaux qui en dépendent. */
+  const setLevel = (lvl: Level, value: string) => {
+    setFilters((prev) => {
+      const next = { ...prev, [lvl]: value };
+      for (let j = LEVELS.indexOf(lvl) + 1; j < LEVELS.length; j++) next[LEVELS[j]] = "";
+      return next;
+    });
+    setSelectedKey("");
+  };
 
-  const projets = useMemo(
-    () =>
-      Array.from(
-        new Set(prestations.filter((p) => !programme || p.programme === programme).map((p) => p.projet))
-      ).sort((a, b) => a.localeCompare(b, "fr")),
-    [prestations, programme]
-  );
+  /** Options d'un niveau = valeurs présentes parmi les prestations qui respectent les niveaux parents. */
+  const optionsFor = (lvl: Level): string[] => {
+    const i = LEVELS.indexOf(lvl);
+    const values = prestations.filter((p) => matchesUpTo(p, filters, i)).flatMap((p) => valuesOf(p, lvl));
+    return uniqueNonEmpty(values);
+  };
+
+  const programmes = useMemo(() => optionsFor("programme"), [prestations, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projets = useMemo(() => optionsFor("projet"), [prestations, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sousProjets = useMemo(() => optionsFor("sousProjet"), [prestations, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rubriques = useMemo(() => optionsFor("rubrique"), [prestations, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const entites = useMemo(() => optionsFor("entite"), [prestations, filters]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const candidates = useMemo(
-    () =>
-      prestations.filter(
-        (p) => (!programme || p.programme === programme) && (!projet || p.projet === projet)
-      ),
-    [prestations, programme, projet]
+    () => prestations.filter((p) => matchesUpTo(p, filters, LEVELS.length)),
+    [prestations, filters]
   );
 
   const selected = useMemo(
@@ -234,7 +291,8 @@ export default function PrestationFiche({ datasets, years }: Props) {
     [selected, years]
   );
 
-  const showFiche = Boolean(selected && programme && projet);
+  const showFiche = Boolean(selected && filters.programme && filters.projet);
+  const hasOptionalFilter = Boolean(filters.sousProjet || filters.rubrique || filters.entite);
 
   return (
     <div className="space-y-4">
@@ -248,33 +306,50 @@ export default function PrestationFiche({ datasets, years }: Props) {
             {fmtInt(prestations.length)} prestations · {years[0]}–{years[years.length - 1]}
           </p>
         </div>
-        <div className="flex flex-col gap-3 md:flex-row">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           <Select
             label="1. Programme"
-            value={programme}
+            value={filters.programme}
             placeholder="— Choisir un programme —"
-            options={programmes.map((p) => ({ value: p, label: p }))}
-            onChange={(v) => {
-              setProgramme(v);
-              setProjet("");
-              setSelectedKey("");
-            }}
+            options={programmes.map((v) => ({ value: v, label: v }))}
+            onChange={(v) => setLevel("programme", v)}
           />
           <Select
             label="2. Projet"
-            value={projet}
-            disabled={!programme}
+            value={filters.projet}
+            disabled={!filters.programme}
             placeholder="— Choisir un projet —"
-            options={projets.map((p) => ({ value: p, label: p }))}
-            onChange={(v) => {
-              setProjet(v);
-              setSelectedKey("");
-            }}
+            options={projets.map((v) => ({ value: v, label: v }))}
+            onChange={(v) => setLevel("projet", v)}
           />
           <Select
-            label="3. Prestation"
+            label="3. Sous-projet (facultatif)"
+            value={filters.sousProjet}
+            disabled={!filters.projet}
+            placeholder="— Tous les sous-projets —"
+            options={sousProjets.map((v) => ({ value: v, label: v }))}
+            onChange={(v) => setLevel("sousProjet", v)}
+          />
+          <Select
+            label="4. Rubrique (facultatif)"
+            value={filters.rubrique}
+            disabled={!filters.projet}
+            placeholder="— Toutes les rubriques —"
+            options={rubriques.map((v) => ({ value: v, label: v }))}
+            onChange={(v) => setLevel("rubrique", v)}
+          />
+          <Select
+            label="5. Entité (facultatif)"
+            value={filters.entite}
+            disabled={!filters.projet}
+            placeholder="— Toutes les entités —"
+            options={entites.map((v) => ({ value: v, label: v }))}
+            onChange={(v) => setLevel("entite", v)}
+          />
+          <Select
+            label="6. Prestation"
             value={selectedKey}
-            disabled={!programme || !projet}
+            disabled={!filters.programme || !filters.projet}
             placeholder="— Choisir une prestation —"
             options={candidates.map((p) => ({
               value: p.key,
@@ -283,9 +358,10 @@ export default function PrestationFiche({ datasets, years }: Props) {
             onChange={setSelectedKey}
           />
         </div>
-        {programme && projet && (
+        {filters.programme && filters.projet && (
           <p className="mt-2 text-[11px] text-slate-500">
-            {fmtInt(candidates.length)} prestation(s) dans ce projet.
+            {fmtInt(candidates.length)} prestation(s) correspondant aux filtres
+            {hasOptionalFilter ? " (filtres facultatifs actifs)" : ""}.
           </p>
         )}
       </section>
@@ -295,7 +371,8 @@ export default function PrestationFiche({ datasets, years }: Props) {
           <p className="text-[13px] font-semibold text-slate-700">Aucune fiche affichée</p>
           <p className="mt-1 max-w-md text-[12px] text-slate-500">
             Sélectionnez un programme, un projet puis une prestation : la fiche détaillée de la prestation,
-            année par année, se génère automatiquement.
+            année par année, se génère automatiquement. Le sous-projet, la rubrique et l&apos;entité sont
+            facultatifs et permettent de réduire la liste.
           </p>
         </div>
       )}
@@ -330,10 +407,11 @@ export default function PrestationFiche({ datasets, years }: Props) {
                 ["N° d'engagement", selected.numEngagement || "—"],
                 ["Programme", selected.programme || "—"],
                 ["Projet", selected.projet || "—"],
-                ["Rubrique", selected.rubrique || "—"],
+                ["Sous-projet", selected.sousProjets.join(", ") || "—"],
+                ["Rubrique", selected.rubriques.join(", ") || "—"],
                 ["Intitulé de la rubrique", selected.intituleRubrique || "—"],
                 ["Prestataire", selected.prestataire || "—"],
-                ["Entité", selected.entite || "—"],
+                ["Entité", selected.entites.join(", ") || selected.entite || "—"],
                 ["Année de démarrage", selected.anneeDemarrage || "—"],
                 ["Exercices présents", selected.annees.join(", ") || "—"],
               ].map(([k, v]) => (
