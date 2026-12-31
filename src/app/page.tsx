@@ -30,6 +30,61 @@ type Feedback =
   | { kind: "error"; text: string }
   | null;
 
+/* Persistance du fichier Excel attaché (IndexedDB) : le fichier reste après actualisation */
+const PERSIST_DB = "bilan-excel-persist";
+const PERSIST_STORE = "fichiers";
+const PERSIST_KEY = "excel-actuel";
+
+interface SavedExcelFile {
+  buf: ArrayBuffer;
+  name: string;
+  date: number;
+}
+
+function openPersistDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(PERSIST_DB, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore(PERSIST_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveExcelFile(buf: ArrayBuffer, name: string): Promise<void> {
+  const db = await openPersistDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PERSIST_STORE, "readwrite");
+    tx.objectStore(PERSIST_STORE).put({ buf, name, date: Date.now() } as SavedExcelFile, PERSIST_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadSavedExcelFile(): Promise<SavedExcelFile | null> {
+  const db = await openPersistDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(PERSIST_STORE).objectStore(PERSIST_STORE).get(PERSIST_KEY);
+    req.onsuccess = () => resolve((req.result as SavedExcelFile | undefined) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function clearSavedExcelFile(): Promise<void> {
+  const db = await openPersistDb();
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(PERSIST_STORE, "readwrite");
+      tx.objectStore(PERSIST_STORE).delete(PERSIST_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 export default function Page() {
   const [datasets, setDatasets] = useState<Record<string, EngagementRow[]>>({});
   const [initialDatasets, setInitialDatasets] = useState<Record<string, EngagementRow[]>>({});
@@ -48,12 +103,31 @@ export default function Page() {
   useEffect(() => {
     fetch("/data/initial-data.json")
       .then((r) => r.json())
-      .then((d: Datasets & { generatedFrom?: string }) => {
+      .then(async (d: Datasets & { generatedFrom?: string }) => {
         setDatasets(d.years);
         setInitialDatasets(d.years);
         setSourceName(d.generatedFrom ?? "Situation_execution_consolidee_2020_2026_FINALE.xlsx");
         const years = Object.keys(d.years).sort();
         if (years.length) setActiveTab(years[years.length - 1]);
+        /* Restaurer le fichier Excel sauvegardé (IndexedDB), s'il existe */
+        try {
+          const saved = await loadSavedExcelFile();
+          if (saved) {
+            const res = parseWorkbook(saved.buf, saved.name);
+            if (!res.errors.length && Object.keys(res.years).length) {
+              setDatasets((prev) => {
+                const next = { ...prev };
+                for (const [year, rows] of Object.entries(res.years)) next[year] = rows;
+                return next;
+              });
+              setSourceName(saved.name);
+              const sortedYears = Object.keys(res.years).sort();
+              if (sortedYears.length) setActiveTab(sortedYears[sortedYears.length - 1]);
+            }
+          }
+        } catch {
+          /* ignore : on conserve les données initiales */
+        }
       })
       .catch(() =>
         setFeedback({ kind: "error", text: "Impossible de charger les données initiales." })
@@ -97,6 +171,8 @@ export default function Page() {
         return next;
       });
       setSourceName(file.name);
+      /* Sauvegarder le fichier pour le retrouver après actualisation */
+      void saveExcelFile(buf, file.name).catch(() => {});
       const summary = res.reports
         .map((r) => `${r.year} : ${r.rowCount} lignes`)
         .join(" · ");
@@ -128,6 +204,8 @@ export default function Page() {
     setDatasets(initialDatasets);
     setSourceName("Situation_execution_consolidee_2020_2026_FINALE.xlsx");
     setFeedback({ kind: "success", text: "Données d'origine restaurées." });
+    /* Supprimer le fichier sauvegardé pour revenir définitivement aux données d'origine */
+    void clearSavedExcelFile().catch(() => {});
   }, [initialDatasets]);
 
   /* Glisser-déposer global */
