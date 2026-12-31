@@ -20,11 +20,20 @@ import DimensionView from "@/components/DimensionView";
 import ReportsView from "@/components/ReportsView";
 import ReportsCenter from "@/components/ReportsCenter";
 import PrestationFiche from "@/components/PrestationFiche";
+import EntiteReport from "@/components/EntiteReport";
 import AdvancedAnalytics from "@/components/AdvancedAnalytics";
 import StrategicAnalytics from "@/components/StrategicAnalytics";
 import PrestationInitialAnalysis from "@/components/PrestationInitialAnalysis";
 import { buildPrestationInitialAnalysis } from "@/lib/prestation-initial";
 import { reportsByYear, flattenDatasets as flattenForExport } from "@/lib/stats";
+
+/* Rapports « par dimension » (un seul composant, critère principal différent) */
+const REPORT_DIMENSION_TABS: Record<string, "entite" | "programme" | "projet" | "sousProjet"> = {
+  "report:entity": "entite",
+  "report:programme": "programme",
+  "report:projet": "projet",
+  "report:sousProjet": "sousProjet",
+};
 
 type Feedback =
   | { kind: "success"; text: string }
@@ -738,6 +747,8 @@ export default function Page() {
                 </span>
               ) : activeTab === "prestation-initial" ? (
                 <span className="tnum">Rapprochement par programme, projet, rubrique, numéro d’engagement et année de démarrage · montants en MDH · taux sans décimales.</span>
+              ) : REPORT_DIMENSION_TABS[activeTab] ? (
+                <span className="tnum">Rapport par {REPORT_DIMENSION_TABS[activeTab].replace("sousProjet", "sous-projet").replace("entite", "entité")} : choisir le critère (filtres facultatifs), puis télécharger en Excel ou PDF.</span>
               ) : activeTab === "report:prestation" ? (
                 <span className="tnum">Fiche détaillée par prestation : choisir programme, projet puis prestation pour générer la fiche.</span>
               ) : activeTab.startsWith("report:") ? (
@@ -811,6 +822,8 @@ export default function Page() {
             />
           ) : activeTab === "report:prestation" ? (
             <PrestationFiche datasets={datasets} years={years} />
+          ) : REPORT_DIMENSION_TABS[activeTab] ? (
+            <EntiteReport datasets={datasets} years={years} dimension={REPORT_DIMENSION_TABS[activeTab]} />
           ) : activeTab.startsWith("report:") ? (
             <ReportsCenter
               reportId={activeTab.slice("report:".length)}
