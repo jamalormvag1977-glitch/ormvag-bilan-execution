@@ -85,7 +85,7 @@ function emptyTotals(year: string): YearTotals {
 }
 
 function addRow(t: YearTotals, r: EngagementRow) {
-  t.cp += n(r.cp);
+  t.cp += n(r.cpTotal); // CP + reports (base des taux)
   t.cpReports += n(r.cpReports);
   t.cpNouveaux += n(r.cpNouveaux);
   t.ce += n(r.ceTotal);
@@ -240,6 +240,8 @@ export default function PrestationFiche({ datasets, years }: Props) {
 
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [selectedKey, setSelectedKey] = useState("");
+  const [exercice, setExercice] = useState("");
+  const [anneeDem, setAnneeDem] = useState("");
 
   /** Change un filtre et réinitialise les niveaux qui en dépendent. */
   const setLevel = (lvl: Level, value: string) => {
@@ -265,19 +267,37 @@ export default function PrestationFiche({ datasets, years }: Props) {
   const entites = useMemo(() => optionsFor("entite"), [prestations, filters]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const candidates = useMemo(
-    () => prestations.filter((p) => matchesUpTo(p, filters, LEVELS.length)),
-    [prestations, filters]
+    () =>
+      prestations.filter(
+        (p) =>
+          matchesUpTo(p, filters, LEVELS.length) &&
+          (!exercice || p.annees.includes(exercice)) &&
+          (!anneeDem || p.anneeDemarrage === anneeDem)
+      ),
+    [prestations, filters, exercice, anneeDem]
   );
+
+  const anneesDemarrage = useMemo(
+    () => uniqueNonEmpty(prestations.map((p) => p.anneeDemarrage)),
+    [prestations]
+  );
+
+  /* Exercices affichés : tous, ou seulement celui choisi */
+  const shownYears = exercice ? [exercice] : years;
+  const emptyYear: YearTotals = { year: exercice, cp: 0, cpReports: 0, cpNouveaux: 0, ce: 0, eng: 0, ord: 0, pay: 0, lignes: 0 };
 
   const selected = useMemo(
     () => (selectedKey ? prestations.find((p) => p.key === selectedKey) ?? null : null),
     [prestations, selectedKey]
   );
 
+  /* Totaux affichés : ceux de l'exercice choisi, ou le cumul */
+  const shownTotal: YearTotals = exercice ? (selected?.byYear[exercice] ?? emptyYear) : (selected?.total ?? emptyYear);
+
   const chartData = useMemo(
     () =>
       selected
-        ? years.map((y) => {
+        ? shownYears.map((y) => {
             const t = selected.byYear[y];
             return {
               annee: y,
@@ -288,7 +308,7 @@ export default function PrestationFiche({ datasets, years }: Props) {
             };
           })
         : [],
-    [selected, years]
+    [selected, shownYears]
   );
 
   const showFiche = Boolean(selected && filters.programme && filters.projet);
@@ -347,7 +367,27 @@ export default function PrestationFiche({ datasets, years }: Props) {
             onChange={(v) => setLevel("entite", v)}
           />
           <Select
-            label="6. Prestation"
+            label="6. Exercice (facultatif)"
+            value={exercice}
+            placeholder="— Toutes les années —"
+            options={years.map((v) => ({ value: v, label: v }))}
+            onChange={(v) => {
+              setExercice(v);
+              setSelectedKey("");
+            }}
+          />
+          <Select
+            label="7. Année de démarrage (facultatif)"
+            value={anneeDem}
+            placeholder="— Toutes les années de démarrage —"
+            options={anneesDemarrage.map((v) => ({ value: v, label: v }))}
+            onChange={(v) => {
+              setAnneeDem(v);
+              setSelectedKey("");
+            }}
+          />
+          <Select
+            label="8. Prestation"
             value={selectedKey}
             disabled={!filters.programme || !filters.projet}
             placeholder="— Choisir une prestation —"
@@ -425,11 +465,11 @@ export default function PrestationFiche({ datasets, years }: Props) {
             {/* Indicateurs cumulés */}
             <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
               {[
-                ["CP cumulés", fmtDH(selected.total.cp), "DH"],
-                ["Engagé", fmtDH(selected.total.eng), "DH"],
-                ["Ordonnancé", fmtDH(selected.total.ord), "DH"],
-                ["Payé", fmtDH(selected.total.pay), "DH"],
-                ["Taux engagement", fmtPct(safeDiv(selected.total.eng, selected.total.cp)), ""],
+                ["CP + Report cumulés", fmtDH(shownTotal.cp), "DH"],
+                ["Engagé", fmtDH(shownTotal.eng), "DH"],
+                ["Ordonnancé", fmtDH(shownTotal.ord), "DH"],
+                ["Payé", fmtDH(shownTotal.pay), "DH"],
+                ["Taux engagement", fmtPct(safeDiv(shownTotal.eng, shownTotal.cp)), ""],
               ].map(([k, v, u]) => (
                 <div key={k} className="rounded-lg bg-emerald-50 px-3 py-2 ring-1 ring-emerald-100">
                   <p className="text-[10.5px] font-semibold uppercase tracking-wide text-emerald-700">{k}</p>
@@ -445,7 +485,7 @@ export default function PrestationFiche({ datasets, years }: Props) {
               <table className="w-full border-collapse text-[11.5px]">
                 <thead>
                   <tr className="bg-emerald-700 text-white">
-                    {["Exercice", "CP (DH)", "dont reports", "dont nouveaux", "CE (DH)", "Engagé (DH)", "Ordonnancé (DH)", "Payé (DH)", "Taux ENG", "Taux ORD", "Taux PAY"].map((h, i) => (
+                    {["Exercice", "CP + Report (DH)", "Report (DH)", "CE (DH)", "Engagé (DH)", "Ordonnancé (DH)", "Payé (DH)", "Taux ENG", "Taux ORD", "Taux PAY"].map((h, i) => (
                       <th key={h} className={`px-2 py-1.5 font-semibold ${i === 0 ? "text-left" : "text-right"}`}>
                         {h}
                       </th>
@@ -453,7 +493,7 @@ export default function PrestationFiche({ datasets, years }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {years.map((y, idx) => {
+                  {shownYears.map((y, idx) => {
                     const t = selected.byYear[y];
                     return (
                       <tr key={y} className={idx % 2 ? "bg-slate-50" : "bg-white"}>
@@ -462,7 +502,6 @@ export default function PrestationFiche({ datasets, years }: Props) {
                           <>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.cp)}</td>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.cpReports)}</td>
-                            <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.cpNouveaux)}</td>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.ce)}</td>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.eng)}</td>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.ord)}</td>
@@ -481,16 +520,15 @@ export default function PrestationFiche({ datasets, years }: Props) {
                   })}
                   <tr className="bg-emerald-50 font-bold">
                     <td className="px-2 py-1.5 text-slate-900">Total</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(selected.total.cp)}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(selected.total.cpReports)}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(selected.total.cpNouveaux)}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(selected.total.ce)}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(selected.total.eng)}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(selected.total.ord)}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(selected.total.pay)}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtPct(safeDiv(selected.total.eng, selected.total.cp))}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtPct(safeDiv(selected.total.ord, selected.total.cp))}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtPct(safeDiv(selected.total.pay, selected.total.cp))}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(shownTotal.cp)}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(shownTotal.cpReports)}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(shownTotal.ce)}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(shownTotal.eng)}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(shownTotal.ord)}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(shownTotal.pay)}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtPct(safeDiv(shownTotal.eng, shownTotal.cp))}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtPct(safeDiv(shownTotal.ord, shownTotal.cp))}</td>
+                    <td className="tnum px-2 py-1.5 text-right">{fmtPct(safeDiv(shownTotal.pay, shownTotal.cp))}</td>
                   </tr>
                 </tbody>
               </table>
@@ -514,7 +552,7 @@ export default function PrestationFiche({ datasets, years }: Props) {
             </div>
 
             <p className="text-[10.5px] text-slate-500">
-              CP = crédits de paiement · CE = crédits d&apos;engagement · Taux = montant / CP de l&apos;exercice.
+              CP + Report = crédits de paiement de l&apos;exercice et reports · CE = crédits d&apos;engagement · Taux = montant / (CP + Report).
               Les lignes d&apos;une même prestation et d&apos;un même exercice sont additionnées.
             </p>
           </article>
