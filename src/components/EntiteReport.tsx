@@ -65,7 +65,7 @@ function zero(): Totals {
 }
 
 function addTo(t: Totals, r: EngagementRow) {
-  t.cp += n(r.cp);
+  t.cp += n(r.cpTotal); // CP + reports (base des taux)
   t.cpReports += n(r.cpReports);
   t.cpNouveaux += n(r.cpNouveaux);
   t.ce += n(r.ceTotal);
@@ -224,6 +224,8 @@ function Select({
 
 export default function EntiteReport({ datasets, years, dimension = "entite" }: Props) {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [exercice, setExercice] = useState("");
+  const [anneeDem, setAnneeDem] = useState("");
 
   /** Change un filtre et réinitialise les niveaux qui en dépendent. */
   const setLevel = (lvl: Level, value: string) => {
@@ -260,6 +262,10 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
   const sousProjets = useMemo(() => optionsFor("sousProjet"), [allEntries, filters]); // eslint-disable-line react-hooks/exhaustive-deps
   const rubriques = useMemo(() => optionsFor("rubrique"), [allEntries, filters]); // eslint-disable-line react-hooks/exhaustive-deps
   const entites = useMemo(() => optionsFor("entite"), [allEntries, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const anneesDemarrage = useMemo(
+    () => uniqueNonEmpty(allEntries.map((e) => (e.row.anneeDemarrage || "").trim())),
+    [allEntries]
+  );
   const optionsByLevel: Record<Level, string[]> = {
     programme: programmes,
     projet: projets,
@@ -271,9 +277,17 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
   /** Rapport : uniquement si une entité est choisie. */
   const lignes = useMemo(() => {
     if (!filters[dimension]) return [];
-    const scoped = allEntries.filter((e) => rowMatchesUpTo(e.row, filters, LEVELS.length));
+    const scoped = allEntries.filter(
+      (e) =>
+        rowMatchesUpTo(e.row, filters, LEVELS.length) &&
+        (!exercice || e.year === exercice) &&
+        (!anneeDem || (e.row.anneeDemarrage || "").trim() === anneeDem)
+    );
     return buildLignes(scoped);
-  }, [allEntries, filters]);
+  }, [allEntries, filters, exercice, anneeDem]);
+
+  /* Exercices affichés : tous, ou seulement celui choisi */
+  const shownYears = exercice ? [exercice] : years;
 
   const yearTotals = useMemo(() => {
     const out: Record<string, Totals> = {};
@@ -311,7 +325,11 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
   const dimValue = filters[dimension];
   const hasReport = Boolean(dimValue);
   const dimLabel = LEVEL_LABEL[dimension];
-  const activeFilters = LEVELS.filter((l) => filters[l]).map((l) => `${LEVEL_LABEL[l]} : ${filters[l]}`);
+  const activeFilters = [
+    ...LEVELS.filter((l) => filters[l]).map((l) => `${LEVEL_LABEL[l]} : ${filters[l]}`),
+    ...(exercice ? [`Exercice : ${exercice}`] : []),
+    ...(anneeDem ? [`Année de démarrage : ${anneeDem}`] : []),
+  ];
   const periode = years.length ? `${years[0]}–${years[years.length - 1]}` : "";
 
   /** Téléchargement Excel : une feuille de synthèse annuelle et une feuille des prestations. */
@@ -319,13 +337,12 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
     if (!hasReport) return;
     const wb = XLSX.utils.book_new();
 
-    const annual = years.map((y) => {
+    const annual = shownYears.map((y) => {
       const t = yearTotals[y];
       return {
         Exercice: y,
-        "CP (DH)": Math.round(t.cp),
-        "dont reports (DH)": Math.round(t.cpReports),
-        "dont nouveaux (DH)": Math.round(t.cpNouveaux),
+        "CP + Report (DH)": Math.round(t.cp),
+        "Report (DH)": Math.round(t.cpReports),
         "CE (DH)": Math.round(t.ce),
         "Engagé (DH)": Math.round(t.eng),
         "Ordonnancé (DH)": Math.round(t.ord),
@@ -337,9 +354,8 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
     });
     annual.push({
       Exercice: "Total",
-      "CP (DH)": Math.round(grand.cp),
-      "dont reports (DH)": Math.round(grand.cpReports),
-      "dont nouveaux (DH)": Math.round(grand.cpNouveaux),
+      "CP + Report (DH)": Math.round(grand.cp),
+      "Report (DH)": Math.round(grand.cpReports),
       "CE (DH)": Math.round(grand.ce),
       "Engagé (DH)": Math.round(grand.eng),
       "Ordonnancé (DH)": Math.round(grand.ord),
@@ -359,7 +375,7 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
       Désignation: l.designation,
       Prestataire: l.prestataire,
       Exercices: l.annees.join(", "),
-      "CP (DH)": Math.round(l.total.cp),
+      "CP + Report (DH)": Math.round(l.total.cp),
       "CE (DH)": Math.round(l.total.ce),
       "Engagé (DH)": Math.round(l.total.eng),
       "Ordonnancé (DH)": Math.round(l.total.ord),
@@ -396,6 +412,20 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
               />
             );
           })}
+          <Select
+            label="6. Exercice (facultatif)"
+            value={exercice}
+            placeholder="— Toutes les années —"
+            options={years}
+            onChange={setExercice}
+          />
+          <Select
+            label="7. Année de démarrage (facultatif)"
+            value={anneeDem}
+            placeholder="— Toutes les années de démarrage —"
+            options={anneesDemarrage}
+            onChange={setAnneeDem}
+          />
         </div>
         {activeFilters.length > 0 && (
           <p className="mt-2 text-[11px] text-slate-500">Filtres actifs : {activeFilters.join(" · ")}</p>
@@ -452,7 +482,7 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
             <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
               {[
                 ["Prestations", fmtInt(lignes.length), ""],
-                ["CP cumulés", fmtDH(grand.cp), "DH"],
+                ["CP + Report cumulés", fmtDH(grand.cp), "DH"],
                 ["Engagé", fmtDH(grand.eng), "DH"],
                 ["Ordonnancé", fmtDH(grand.ord), "DH"],
                 ["Payé", fmtDH(grand.pay), "DH"],
@@ -473,7 +503,7 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
               <table className="w-full border-collapse text-[11.5px]">
                 <thead>
                   <tr className="bg-emerald-700 text-white">
-                    {["Exercice", "CP (DH)", "dont reports", "dont nouveaux", "CE (DH)", "Engagé (DH)", "Ordonnancé (DH)", "Payé (DH)", "Taux ENG", "Taux ORD", "Taux PAY"].map((h, i) => (
+                    {["Exercice", "CP + Report (DH)", "Report (DH)", "CE (DH)", "Engagé (DH)", "Ordonnancé (DH)", "Payé (DH)", "Taux ENG", "Taux ORD", "Taux PAY"].map((h, i) => (
                       <th key={h} className={`px-2 py-1.5 font-semibold ${i === 0 ? "text-left" : "text-right"}`}>
                         {h}
                       </th>
@@ -481,7 +511,7 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
                   </tr>
                 </thead>
                 <tbody>
-                  {years.map((y, idx) => {
+                  {shownYears.map((y, idx) => {
                     const t = yearTotals[y];
                     const has = t.cp || t.eng || t.ord || t.pay || t.ce;
                     return (
@@ -491,7 +521,6 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
                           <>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.cp)}</td>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.cpReports)}</td>
-                            <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.cpNouveaux)}</td>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.ce)}</td>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.eng)}</td>
                             <td className="tnum border-b border-slate-100 px-2 py-1.5 text-right">{fmtDH(t.ord)}</td>
@@ -512,7 +541,6 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
                     <td className="px-2 py-1.5 text-slate-900">Total</td>
                     <td className="tnum px-2 py-1.5 text-right">{fmtDH(grand.cp)}</td>
                     <td className="tnum px-2 py-1.5 text-right">{fmtDH(grand.cpReports)}</td>
-                    <td className="tnum px-2 py-1.5 text-right">{fmtDH(grand.cpNouveaux)}</td>
                     <td className="tnum px-2 py-1.5 text-right">{fmtDH(grand.ce)}</td>
                     <td className="tnum px-2 py-1.5 text-right">{fmtDH(grand.eng)}</td>
                     <td className="tnum px-2 py-1.5 text-right">{fmtDH(grand.ord)}</td>
@@ -534,7 +562,7 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
                 <table className="w-full border-collapse text-[11px]">
                   <thead>
                     <tr className="bg-emerald-700 text-white">
-                      {["N° engagement", "Désignation", "Prestataire", "Projet / rubrique", "Exercices", "CP (DH)", "Engagé (DH)", "Ordonnancé (DH)", "Payé (DH)", "Taux ENG"].map((h, i) => (
+                      {["N° engagement", "Désignation", "Prestataire", "Projet / rubrique", "Exercices", "CP + Report (DH)", "Engagé (DH)", "Ordonnancé (DH)", "Payé (DH)", "Taux ENG"].map((h, i) => (
                         <th key={h} className={`px-2 py-1.5 font-semibold ${i >= 5 ? "text-right" : "text-left"}`}>
                           {h}
                         </th>
@@ -574,7 +602,7 @@ export default function EntiteReport({ datasets, years, dimension = "entite" }: 
             )}
 
             <p className="text-[10.5px] text-slate-500">
-              CP = crédits de paiement · CE = crédits d&apos;engagement · Taux = montant / CP.
+              CP = crédits de paiement · CE = crédits d&apos;engagement · Taux = montant / (CP + Report).
               Les montants ne retiennent que les lignes de la sélection.
             </p>
           </article>
